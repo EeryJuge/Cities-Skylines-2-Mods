@@ -63,16 +63,48 @@ const TOPICS: Topic[] = [
   },
   {
     id: "lines", title: T("Lines on the city", "Hatlar şehirde"), tab: "routes", blocks: [
-      { p: T("When you open the Lines tab, the city turns white like the game's traffic view and every route of the chosen type is drawn on its roads in its own colour. Lines that share a road sit side by side.",
-             "Hatlar sekmesini açınca şehir, oyunun trafik görünümü gibi beyazlar ve seçili türün bütün güzergahları yolların üstüne kendi renginde çizilir. Aynı yolu kullanan hatlar yan yana durur.") },
+      { p: T("When you open the Lines tab, every line of every type is drawn on the city's roads in its own colour, Better Transit View style: rail lines thick, buses thin, lines that share a road side by side. Stops are white dots with a ring; a station with several lines is one larger white circle.",
+             "Hatlar sekmesini açınca bütün türlerin bütün hatları şehrin yollarına kendi renginde çizilir (Better Transit View tarzı): raylılar kalın, otobüsler ince, aynı yolu kullanan hatlar yan yana. Duraklar halkalı beyaz noktalar; birden çok hattın durduğu istasyon tek büyük beyaz daire.") },
       { list: [
-        T("Pick a type (bus, tram, metro, train, ferry) with the chips at the top.", "Üstteki çiplerden türü seç (otobüs, tramvay, metro, tren, vapur)."),
+        T("All shows every line; pick a type (bus, tram, cable car, metro, train, ferry) with the chips to see only that type.", "Tümü bütün hatları gösterir; yalnızca bir türü görmek için çiplerden seç (otobüs, tramvay, teleferik, metro, tren, vapur)."),
+        T("City: Light paints the city white, Dark paints it dark so the colours stand out, Normal draws over the normal city.", "Şehir: Açık şehri beyaza, Koyu koyuya boyar (renkler daha çok öne çıkar), Normal rotaları normal şehrin üstüne çizer."),
         T("Hover over a line in the list to highlight it in the city; click it to open its details.", "Listede bir hattın üstüne gelince şehirde öne çıkar; tıklayınca ayrıntıları açılır."),
         T("Sort the list by number, waiting passengers or vehicles.", "Listeyi numaraya, bekleyen yolcuya ya da araç sayısına göre sırala."),
         T("Back to normal view turns the white city off; leaving the tab does the same.", "Normal görünüme dön beyaz şehri kapatır; sekmeden çıkınca da kapanır."),
       ] },
       { tip: T("If another mod changes the info views, turn off White city when showing routes in the options: the routes are then drawn over the normal city.",
                "Bilgi görünümlerini değiştiren başka bir mod varsa seçeneklerden \"Rotaları gösterirken şehir beyaz olsun\"u kapat: rotalar normal şehrin üstüne çizilir.") },
+    ]
+  },
+  {
+    id: "dispatch", title: T("Departure control and line diagram", "Kalkış kontrolü ve hat şeridi"), tab: "routes", blocks: [
+      { p: T("Open a line and choose how its vehicles leave stops. Inspired by Advanced Transit Operations.",
+             "Bir hattı aç ve araçlarının duraktan nasıl kalkacağını seç. Advanced Transit Operations'tan esinlenildi.") },
+      { list: [
+        T("Even spacing: when the vehicle in front left the first or middle stop too recently, the next one waits a little. Bunching stops.", "Düzenli aralık: öndeki araç ilk ya da ortadaki duraktan çok kısa süre önce kalktıysa arkadaki biraz bekler. Araçlar yığılmaz."),
+        T("Timetable: vehicles leave the first stop on the clock, every N minutes from the full hour. A late vehicle leaves at once and is counted as late.", "Tarifeli: araçlar ilk duraktan saatinde kalkar, saat başından itibaren her N dakikada bir. Geç kalan beklemeden kalkar ve geç sayılır."),
+        T("Regularity shows how even the gaps between departures are (100% = perfectly even).", "Düzenlilik kalkışlar arasındaki sürelerin ne kadar eşit olduğunu gösterir (%100 = tam eşit)."),
+        T("Vehicles along the line shows every vehicle between its stops, so you see bunching at a glance.", "Hat üzerindeki araçlar her aracı durakları arasında gösterir; yığılma bir bakışta görülür."),
+        T("Load between stops estimates how full the vehicles are on each section; the tallest bar is the bottleneck.", "Duraklar arası doluluk araçların her kesitte ne kadar dolu olduğunu tahmin eder; en uzun çubuk darboğazdır."),
+      ] },
+      { tip: T("Holding uses the game's own departure time, no patches. A vehicle never waits longer than one interval.", "Bekletme oyunun kendi kalkış zamanını kullanır, yama yok. Bir araç hiçbir zaman bir aralıktan uzun beklemez.") },
+    ]
+  },
+  {
+    id: "exits", title: T("Station exits and transfer tunnels", "İstasyon çıkışları ve aktarma tünelleri"), tab: "net", blocks: [
+      { p: T("Click a metro or train station on the map to see its exits: A is the station building, B, C… are Subway Entrance buildings linked to it by walkways. Each exit shows how far passengers walk.",
+             "Haritada bir metro ya da tren istasyonuna tıkla, çıkışlarını gör: A istasyon binası, B, C… ona yaya yoluyla bağlı Subway Entrance (metro girişi) binaları. Her çıkışta yolcunun ne kadar yürüdüğü yazar.") },
+      { list: [
+        T("On the geographic map exits are small lettered squares and walkways are dashed lines; transfer tunnels are orange.", "Coğrafi haritada çıkışlar harfli küçük kareler, yürüme yolları kesik çizgi; aktarma tünelleri turuncu."),
+        T("The same walkways are drawn in the city on the Lines tab.", "Aynı yollar Hatlar sekmesinde şehrin üstüne de çizilir."),
+        T("Draw tunnel opens the game's pedestrian path tool underground at the station's depth. Link the two stations' underground walkways, or an entrance building to the station.", "Tünel çiz, oyunun yaya yolu aracını istasyonun derinliğinde yer altında açar. İki istasyonun yer altı yaya yollarını ya da bir giriş binasını istasyona bağla."),
+      ] },
+    ]
+  },
+  {
+    id: "cablecar", title: T("Cable cars (CableCars mod)", "Teleferik (CableCars modu)"), tab: "routes", blocks: [
+      { p: T("If you use CableCars (Transport Network) by Vttoc, its lines run on the tram system. Transport+ recognises the gondola and cable car stations and shows these lines as Cable car: own chip, own badge (TF1…), a cable look on the map. Without the mod nothing changes.",
+             "Vttoc'un CableCars (Transport Network) modunu kullanıyorsan hatları tramvay sistemi üzerinden çalışır. Transport+ gondol aracını ve teleferik istasyonlarını tanır, bu hatları Teleferik olarak gösterir: kendi çipi, kendi rozeti (TF1…), haritada halat görünümü. Mod yoksa hiçbir şey değişmez.") },
     ]
   },
   {

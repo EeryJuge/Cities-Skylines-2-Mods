@@ -81,6 +81,10 @@ namespace TransportPlus
         [SettingsUIHidden] public int TransferDiscount { get; set; }
         /// <summary>Aktarma süresi (oyun dakikası): ilk inişten sonra bu süre içinde binilen hat indirimli sayılır.</summary>
         [SettingsUIHidden] public int TransferWindow { get; set; }
+        /// <summary>Şehirde göster zemini: 0 açık (beyaz), 1 koyu. Beyaz şehir ayarı kapalıysa zemin boyanmaz.</summary>
+        [SettingsUIHidden] public int CityStyle { get; set; }
+        /// <summary>Kalkış kontrolü: "bus#12=1,0;tram#3=2,10" (tür#hat numarası=kip,dakika). Bkz. DepartureControlSystem.</summary>
+        [SettingsUIHidden] public string LineDispatch { get; set; }
 
         /// <summary>Transport+ menüsünü açıp kapatan tuş. Varsayılan: Shift+T.</summary>
         [SettingsUISection(kSection, kKeyGroup)]

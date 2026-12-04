@@ -33,7 +33,7 @@ export interface Theme {
   prefer: "schem" | "geo";
 }
 
-const W = (subway: number, train: number, tram: number, ship: number, bus: number): Record<LineType, number> => ({ subway, train, tram, ship, bus });
+const W = (subway: number, train: number, tram: number, ship: number, bus: number): Record<LineType, number> => ({ subway, train, tram, cablecar: Math.max(2.4, tram * 0.75), ship, bus });
 
 export const THEMES: Theme[] = [
   {

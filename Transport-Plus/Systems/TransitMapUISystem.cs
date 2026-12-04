@@ -112,6 +112,9 @@ namespace TransportPlus.Systems
             AddBinding(new TriggerBinding(kGroup, "toggle", Toggle));
             AddBinding(new TriggerBinding(kGroup, "refresh", () => m_RefreshRequested = true));
             AddBinding(new TriggerBinding<float, float, float>(kGroup, "jumpTo", JumpTo));
+            AddBinding(new TriggerBinding<float, float, float>(kGroup, "buildTunnel", BuildTunnel));
+            AddBinding(m_TunnelMsg = new ValueBinding<string>(kGroup, "tunnelMsg", ""));
+            AddBinding(new TriggerBinding<bool>(kGroup, "showWalks", on => { try { m_RouteOverlay?.SetShowWalks(on); } catch (Exception) { } }));
             AddBinding(m_LastSaved = new ValueBinding<string>(kGroup, "lastSaved", ""));
             AddBinding(new TriggerBinding<string, string>(kGroup, "saveImage", SaveImage));
             AddBinding(new TriggerBinding(kGroup, "openFolder", OpenFolder));
@@ -134,6 +137,7 @@ namespace TransportPlus.Systems
             try
             {
                 if (m_ToggleAction != null && m_ToggleAction.WasPerformedThisFrame()) Toggle();
+                TunnelTick();
                 // Dışa aktarma, arayüz geri çağrısının içinde değil sistemin kendi güncellemesinde çalışır
                 if (m_RefreshRequested)
                 {
@@ -186,6 +190,7 @@ namespace TransportPlus.Systems
                 + ",\"theme\":" + (s != null ? math.clamp(s.MapTheme, 0, 4) : 0)
                 + ",\"disc\":" + (s != null ? math.clamp(s.TransferDiscount, 0, 100) : 0)
                 + ",\"win\":" + (s != null ? math.clamp(s.TransferWindow, 10, 240) : 90)
+                + ",\"city\":" + (s == null ? 0 : !s.WhiteCity ? 2 : math.clamp(s.CityStyle, 0, 1))
                 + ",\"xfer\":" + TransferDiscountSystem.StatsJson() + "}";
         }
 
@@ -201,6 +206,15 @@ namespace TransportPlus.Systems
                 else if (key == "theme") s.MapTheme = math.clamp(value, 0, 4);
                 else if (key == "disc") s.TransferDiscount = math.clamp(value, 0, 100);
                 else if (key == "win") s.TransferWindow = math.clamp(value, 10, 240);
+                else if (key == "city")
+                {
+                    s.WhiteCity = value != 2;
+                    if (value != 2) s.CityStyle = math.clamp(value, 0, 1);
+                    s.ApplyAndSave();
+                    m_Options.Update(OptionsJson());
+                    try { m_RouteOverlay?.StyleChanged(); } catch (Exception e) { Mod.log.Warn(e, "City style change failed"); }
+                    return;
+                }
                 else return;
                 s.ApplyAndSave();
                 m_Options.Update(OptionsJson());
@@ -361,8 +375,11 @@ namespace TransportPlus.Systems
                 catch (Exception e)
                 {
                     Mod.log.Warn(e, "Water data unavailable, exporting without water");
-                    json = new TransitExporter(EntityManager, m_NameSystem).Export(m_LineQuery, city, merge, ferries, null, transfer, m_RoadQuery, s?.ManualTransfers);
+                    exporter = new TransitExporter(EntityManager, m_NameSystem);
+                    json = exporter.Export(m_LineQuery, city, merge, ferries, null, transfer, m_RoadQuery, s?.ManualTransfers);
                 }
+                // Çıkış yolları ve aktarma tünelleri şehirdeki rota görünümünde de çizilir
+                try { m_RouteOverlay?.SetWalks(exporter.Walks, exporter.ExitPoints); } catch (Exception e) { Mod.log.Warn(e, "Walking routes could not be passed to the city view"); }
                 Mod.log.Info($"Export finished: {json.Length} characters, sending to the UI");
                 m_MapData.Update(json);
             }
@@ -480,6 +497,82 @@ namespace TransportPlus.Systems
 
         /// <summary>Kamerayı bir noktaya götürür (diğer sistemler için).</summary>
         internal void JumpToPosition(Unity.Mathematics.float3 p) => JumpTo(p.x, p.y, p.z);
+
+        // ---------------------------------------------------------------- yer altı yaya tüneli
+
+        private int m_TunnelFrames;
+        private float m_TunnelDepth;
+        private ValueBinding<string> m_TunnelMsg;
+
+        /// <summary>
+        /// "Tünel çiz": oyunun kendi yaya yolu aracı yer altı yüksekliğinde açılır, kamera istasyona gider. Oyuncu iki istasyonun
+        /// yer altı yaya ağını (ya da bir çıkış binasını) bu araçla bağlar; yapılan yol tamamen oyunun kendi yoludur.
+        /// Aracın yüksekliği, araç çalışmaya başladıktan birkaç kare sonra verilir (açılırken kendi tercihini yükler).
+        /// </summary>
+        private void BuildTunnel(float x, float z, float depth)
+        {
+            try
+            {
+                NetPrefab path = FindPathway();
+                if (path == null) { m_TunnelMsg.Update("nopath"); return; }
+                var tools = World.GetOrCreateSystemManaged<ToolSystem>();
+                SetOpen(false);
+                float y = 0f;
+                try
+                {
+                    var terrain = World.GetOrCreateSystemManaged<TerrainSystem>();
+                    var h = terrain.GetHeightData(true);
+                    y = TerrainUtils.SampleHeight(ref h, new float3(x, 0f, z));
+                }
+                catch (Exception) { }
+                JumpTo(x, y, z);
+                if (!tools.ActivatePrefabTool(path)) { m_TunnelMsg.Update("locked"); return; }
+                m_TunnelDepth = math.clamp(depth < -1f ? depth : -12f, -40f, -4f);
+                m_TunnelFrames = 4;
+                m_TunnelMsg.Update("ok");
+                Mod.log.Info($"Tunnel tool: {path.name} at {m_TunnelDepth} m");
+            }
+            catch (Exception e)
+            {
+                Mod.log.Warn(e, "Tunnel tool could not be opened");
+                m_TunnelMsg.Update("fail");
+            }
+        }
+
+        private void TunnelTick()
+        {
+            if (m_TunnelFrames <= 0) return;
+            if (--m_TunnelFrames > 0) return;
+            try
+            {
+                var net = World.GetOrCreateSystemManaged<NetToolSystem>();
+                var tools = World.GetOrCreateSystemManaged<ToolSystem>();
+                if (tools.activeTool == net) net.elevation = m_TunnelDepth;
+            }
+            catch (Exception e) { Mod.log.Warn(e, "Tunnel depth could not be set"); }
+        }
+
+        /// <summary>Yaya yolu prefabı: PathwayData'lı ağlardan adı "pedestrian" içeren, yoksa ilki.</summary>
+        private NetPrefab FindPathway()
+        {
+            var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            EntityQuery q = GetEntityQuery(ComponentType.ReadOnly<PathwayData>(), ComponentType.ReadOnly<NetData>(), ComponentType.ReadOnly<PrefabData>());
+            Unity.Collections.NativeArray<Entity> all = q.ToEntityArray(Unity.Collections.Allocator.Temp);
+            NetPrefab first = null, best = null;
+            try
+            {
+                foreach (Entity e in all)
+                {
+                    if (!prefabs.TryGetPrefab(e, out NetPrefab p) || p == null) continue;
+                    string n = p.name.ToLowerInvariant();
+                    if (n.Contains("bridge") || n.Contains("quay")) continue;
+                    if (first == null) first = p;
+                    if (best == null && n.Contains("pedestrian")) best = p;
+                }
+            }
+            finally { all.Dispose(); }
+            return best ?? first;
+        }
 
         private void JumpTo(float x, float y, float z)
         {

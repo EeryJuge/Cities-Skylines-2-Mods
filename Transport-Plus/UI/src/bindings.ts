@@ -11,6 +11,9 @@ export const toggleOpen = () => trigger(GROUP, "toggle");
 export const mapData$ = bindValue<string>(GROUP, "mapData", "{}");
 export const refreshMap = () => trigger(GROUP, "refresh");
 export const jumpTo = (x: number, y: number, z: number) => trigger(GROUP, "jumpTo", x, y, z);
+// Yer altı yaya tüneli: oyunun yaya yolu aracı istasyonun derinliğinde açılır (depth m, eksi; 0 = varsayılan)
+export const buildTunnel = (x: number, z: number, depth: number) => trigger(GROUP, "buildTunnel", x, z, depth);
+export const tunnelMsg$ = bindValue<string>(GROUP, "tunnelMsg", "");
 
 // Resmi kaydet: oyun arayüzü dosya indiremediği için dosyayı C# tarafı yazar
 export const lastSaved$ = bindValue<string>(GROUP, "lastSaved", "");
@@ -24,7 +27,7 @@ export const refreshRoutes = () => trigger(GROUP, "refreshRoutes");
 
 // Pencereden değişen ve oyun ayarlarına kaydedilen seçenekler: { buses: boolean, names: 0 | 1 | 2 }
 export const options$ = bindValue<string>(GROUP, "options", "{}");
-export const setOption = (key: "names" | "buses" | "theme" | "disc" | "win", value: number) => trigger(GROUP, "setOption", key, value);
+export const setOption = (key: "names" | "buses" | "theme" | "disc" | "win" | "city", value: number) => trigger(GROUP, "setOption", key, value);
 // Elle aktarma: a, b istasyon anahtarları ("x,z"). mode 1 ekle, -1 otomatik aktarmayı kaldır, 0 elle yapılanı geri al
 export const setTransfer = (a: string, b: string, mode: number) => trigger(GROUP, "setTransfer", a, b, mode);
 
@@ -41,6 +44,7 @@ export const selectLine = (id: string) => trigger(LINES, "select", id);
 export const setTicket = (v: number) => trigger(LINES, "setTicket", Math.round(v));
 export const setVehicles = (v: number) => trigger(LINES, "setVehicles", Math.round(v));
 export const setSchedule = (v: number) => trigger(LINES, "setSchedule", v);
+export const setDispatch = (mode: number, min: number) => trigger(LINES, "setDispatch", mode, min);
 export const setLineActive = (on: boolean) => trigger(LINES, "setActive", on);
 export const setModel = (key: string, slot: number) => trigger(LINES, "setModel", key, slot);
 // Taşıtlar: şehirde işaretle, panelde seçileni öne çıkar, oyunun araç panelini açıp takip et

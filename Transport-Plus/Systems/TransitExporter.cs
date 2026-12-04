@@ -31,7 +31,17 @@ namespace TransportPlus.Systems
             public bool Custom;
             /// <summary>Adın geldiği caddenin (aggregate) varlığı; aynı adlı duraklar ayırt edilirken kullanılır</summary>
             public Entity Street;
+            /// <summary>İstasyonun binası (yol kenarı duraklarında durağın kendisi)</summary>
+            public Entity Building;
+            /// <summary>Metro / tren istasyonlarında çıkışlar (A = istasyonun kendisi) ve yer altı derinliği</summary>
+            public List<StationAccess.Exit> Exits;
+            public float Depth;
         }
+
+        /// <summary>Şehirdeki çizim için son dışa aktarmanın yürüme yolları: çıkış yolları (0), tünel aktarma (1), sokaktan aktarma (2).</summary>
+        public readonly List<KeyValuePair<int, List<float3>>> Walks = new List<KeyValuePair<int, List<float3>>>();
+        /// <summary>Çıkış noktaları (şehirde küçük halka).</summary>
+        public readonly List<float3> ExitPoints = new List<float3>();
 
         /// <summary>Bir hattın durağa bağlı yol noktası ve o durak.</summary>
         private struct StopRef
@@ -194,6 +204,8 @@ namespace TransportPlus.Systems
             List<Transfer> transfers = FindTransfers(lines, mergeDistance, transferDistance);
             try { ApplyManualTransfers(transfers, lines, manual); }
             catch (Exception e) { Mod.log.Warn(e, "Manual transfers could not be applied"); }
+            try { AddAccess(stations, lines, transfers); }
+            catch (Exception e) { Mod.log.Warn(e, "Station exits could not be read"); }
             Mod.log.Info("Network map: " + diag);
             return ToJson(cityName, stations, lines, water, transfers, diag);
         }
@@ -233,7 +245,7 @@ namespace TransportPlus.Systems
             {
                 case "Subway": type = "subway"; return true;
                 case "Train": type = "train"; return true;
-                case "Tram": type = "tram"; return true;
+                case "Tram": type = LineTypes.IsCableCar(m_EM, line) ? "cablecar" : "tram"; return true;
                 case "Ship":
                 case "Ferry": type = "ship"; return true;
                 case "Bus": type = "bus"; return true;
@@ -252,7 +264,7 @@ namespace TransportPlus.Systems
 
             int number = m_EM.HasComponent<RouteNumber>(line) ? m_EM.GetComponentData<RouteNumber>(line).m_Number : 0;
             // Otobüs hatları gerçek haritalardaki gibi yalnızca numarayla anılır
-            string prefix = type == "subway" ? "M" : type == "train" ? "R" : type == "tram" ? "T" : type == "bus" ? "" : "F";
+            string prefix = type == "subway" ? "M" : type == "train" ? "R" : type == "tram" ? "T" : type == "cablecar" ? "TF" : type == "bus" ? "" : "F";
             return prefix + number.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -422,7 +434,8 @@ namespace TransportPlus.Systems
                 Pos = pos,
                 Outside = outside,
                 Custom = custom,
-                Street = street
+                Street = street,
+                Building = key
             };
             stations.Add(st);
             byEntity[key] = st;
@@ -561,7 +574,7 @@ namespace TransportPlus.Systems
 
         // ---------------------------------------------------------------- aktarmalar
 
-        private struct Transfer { public Station A, B; public float Meters; public bool User; }
+        private struct Transfer { public Station A, B; public float Meters; public bool User; public StationAccess.Walk Walk; }
 
         /// <summary>
         /// Oyuncunun elle eklediği (+) ya da kaldırdığı (-) aktarmalar. Biçim: "+x,z|x,z;-x,z|x,z". İstasyon 40 m içindeki en yakın istasyondur.
@@ -917,6 +930,70 @@ namespace TransportPlus.Systems
 
         // ---------------------------------------------------------------- JSON
 
+        /// <summary>Metro ve tren istasyonlarının çıkışları, aktarmalarda yürüme yolu / tünel.</summary>
+        private void AddAccess(List<Station> stations, List<LineOut> lines, List<Transfer> transfers)
+        {
+            Walks.Clear(); ExitPoints.Clear();
+            var rail = new HashSet<Station>();
+            var used = new HashSet<Station>();
+            foreach (LineOut l in lines)
+                foreach (Station st in l.Stops)
+                {
+                    used.Add(st);
+                    if (l.Type == "subway" || l.Type == "train") rail.Add(st);
+                }
+            if (rail.Count == 0 && transfers.Count == 0) return;
+            var buildings = new HashSet<Entity>();
+            foreach (Station st in used) if (st.Building != Entity.Null && m_EM.HasComponent<Building>(st.Building)) buildings.Add(st.Building);
+            var acc = new StationAccess(m_EM);
+            acc.Build(buildings);
+
+            var railList = new List<Station>(rail);
+            foreach (Station st in railList)
+            {
+                if (st.Outside) continue;
+                Station self = st;
+                Func<float3, float> other = p =>
+                {
+                    float best = float.MaxValue;
+                    foreach (Station o in railList) if (o != self) best = math.min(best, math.distance(o.Pos.xz, p.xz));
+                    return best;
+                };
+                st.Exits = acc.Exits(st.Building, st.Pos, other);
+                st.Depth = acc.Depth(st.Building, st.Pos);
+                foreach (StationAccess.Exit ex in st.Exits)
+                {
+                    if (ex.Letter == "A") continue;
+                    ExitPoints.Add(ex.Pos);
+                    if (ex.Path != null) Walks.Add(new KeyValuePair<int, List<float3>>(0, ex.Path));
+                }
+            }
+            for (int i = 0; i < transfers.Count; i++)
+            {
+                Transfer t = transfers[i];
+                if (t.A.Outside || t.B.Outside) continue;
+                t.Walk = acc.Between(t.A.Building, t.A.Pos, t.B.Building, t.B.Pos);
+                transfers[i] = t;
+                if (t.Walk != null) Walks.Add(new KeyValuePair<int, List<float3>>(t.Walk.Tunnel ? 1 : 2, t.Walk.Path));
+            }
+        }
+
+        private static void AppendPath(StringBuilder sb, List<float3> pts)
+        {
+            sb.Append('[');
+            float2 last = new float2(float.NaN);
+            int n = 0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                float2 p = pts[i].xz;
+                if (i > 0 && i < pts.Count - 1 && math.distance(p, last) < 4f) continue;
+                if (n++ > 0) sb.Append(',');
+                sb.Append(Int(p.x)).Append(',').Append(Int(p.y));
+                last = p;
+            }
+            sb.Append(']');
+        }
+
         private static string ToJson(string city, List<Station> stations, List<LineOut> lines, List<WaterContours.Loop> water, List<Transfer> transfers, Diag diag)
         {
             var used = new HashSet<Station>();
@@ -937,6 +1014,21 @@ namespace TransportPlus.Systems
                   .Append(",\"y\":").Append(Num(s.Pos.y))
                   .Append(",\"z\":").Append(Num(s.Pos.z));
                 if (s.Outside) sb.Append(",\"out\":true");
+                if (s.Exits != null && s.Exits.Count > 0)
+                {
+                    sb.Append(",\"ex\":[");
+                    for (int e = 0; e < s.Exits.Count; e++)
+                    {
+                        StationAccess.Exit ex = s.Exits[e];
+                        if (e > 0) sb.Append(',');
+                        sb.Append("{\"n\":").Append(Str(ex.Letter)).Append(",\"x\":").Append(Int(ex.Pos.x)).Append(",\"z\":").Append(Int(ex.Pos.z))
+                          .Append(",\"m\":").Append(Int(ex.Meters)).Append(",\"ok\":").Append(ex.Connected ? 1 : 0);
+                        if (ex.Path != null && ex.Path.Count > 1) { sb.Append(",\"p\":"); AppendPath(sb, ex.Path); }
+                        sb.Append('}');
+                    }
+                    sb.Append(']');
+                    if (s.Depth < -1f) sb.Append(",\"dep\":").Append(Int(s.Depth));
+                }
                 sb.Append('}');
             }
             sb.Append("],\"lines\":[");
@@ -983,7 +1075,14 @@ namespace TransportPlus.Systems
                 {
                     if (i > 0) sb.Append(',');
                     sb.Append("{\"a\":").Append(Str(transfers[i].A.Id)).Append(",\"b\":").Append(Str(transfers[i].B.Id))
-                      .Append(",\"m\":").Append(Num(transfers[i].Meters)).Append(transfers[i].User ? ",\"u\":1}" : "}");
+                      .Append(",\"m\":").Append(Num(transfers[i].Meters)).Append(transfers[i].User ? ",\"u\":1" : "");
+                    StationAccess.Walk w = transfers[i].Walk;
+                    if (w != null)
+                    {
+                        sb.Append(",\"wl\":").Append(Int(w.Meters)).Append(",\"t\":").Append(w.Tunnel ? 1 : 0).Append(",\"w\":");
+                        AppendPath(sb, w.Path);
+                    }
+                    sb.Append('}');
                 }
                 sb.Append(']');
             }

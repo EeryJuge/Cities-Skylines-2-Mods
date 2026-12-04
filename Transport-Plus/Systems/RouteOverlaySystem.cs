@@ -34,8 +34,10 @@ namespace TransportPlus.Systems
     {
         public const string kInfoviewName = "TransportPlusRoutes";
         public const string kInfomodeName = "TransportPlusRouteStops";
+        public const string kInfoviewDarkName = "TransportPlusRoutesDark";
 
         private static InfoviewPrefab s_Infoview;
+        private static InfoviewPrefab s_InfoviewLight, s_InfoviewDark;
 
         private PrefabSystem m_PrefabSystem;
         private ToolSystem m_ToolSystem;
@@ -43,7 +45,7 @@ namespace TransportPlus.Systems
         private EntityQuery m_LineQuery;
 
         // Pencereden gelen seçim
-        private string m_Type = "bus";
+        private string m_Type = "all";
         private int m_Highlight = -1;          // seçili hattın Entity.Index'i, yoksa -1
         private bool m_Dirty = true;
         private ulong m_Signature;
@@ -55,7 +57,14 @@ namespace TransportPlus.Systems
         private NativeList<Stripe> m_Stripes;
         private NativeList<Joint> m_Joints;
         private NativeList<StopMark> m_Stops;
+        private NativeList<StationMark> m_Stations;
         private NativeList<LineRef> m_LineRefs;   // çizilen hatlar (taşıt işaretleri için)
+        private NativeList<WalkSeg> m_Walks;      // istasyon çıkış yolları ve aktarma tünelleri (kesik çizgi)
+        private NativeList<float3> m_ExitPoints;
+        private bool m_ShowWalks = true;
+
+        /// <summary>Yürüme yolunun bir parçası: düz çizgi, tür 0 çıkış, 1 tünel, 2 sokaktan aktarma.</summary>
+        private struct WalkSeg { public float3 m_A, m_B; public int m_Kind; }
         private bool m_ShowVehicles;
         private Entity m_FocusVehicle = Entity.Null;
         private float m_GroundY;
@@ -80,6 +89,17 @@ namespace TransportPlus.Systems
             public float2 m_Slot;
             public UnityEngine.Color m_Color;
             public float m_Scale;
+        }
+
+        /// <summary>
+        /// Birden çok hattın durduğu istasyon (Better Transit View tarzı): hatların hepsini örten tek beyaz daire, koyu halka.
+        /// m_Count yan yana kaç şerit olduğunu verir; daire o kadar büyür.
+        /// </summary>
+        private struct StationMark
+        {
+            public float3 m_Pos;
+            public float m_Count;
+            public UnityEngine.Color m_Ring;
         }
 
         /// <summary>Durak: hattın şeridine oturtulmuş nokta.</summary>
@@ -116,7 +136,10 @@ namespace TransportPlus.Systems
             m_Stripes = new NativeList<Stripe>(1024, Allocator.Persistent);
             m_Joints = new NativeList<Joint>(1024, Allocator.Persistent);
             m_Stops = new NativeList<StopMark>(256, Allocator.Persistent);
+            m_Stations = new NativeList<StationMark>(256, Allocator.Persistent);
             m_LineRefs = new NativeList<LineRef>(64, Allocator.Persistent);
+            m_Walks = new NativeList<WalkSeg>(256, Allocator.Persistent);
+            m_ExitPoints = new NativeList<float3>(64, Allocator.Persistent);
             // Bilgi görünümü prefabı artık mod yüklenirken değil, rotalar ilk kez şehirde gösterilirken eklenir:
             // çok modlu kurulumlarda açılışta oyunun bilgi görünümü listesine dokunmamak için (0.3 arayüz sorunu).
         }
@@ -133,7 +156,10 @@ namespace TransportPlus.Systems
             if (m_Stripes.IsCreated) m_Stripes.Dispose();
             if (m_Joints.IsCreated) m_Joints.Dispose();
             if (m_Stops.IsCreated) m_Stops.Dispose();
+            if (m_Stations.IsCreated) m_Stations.Dispose();
             if (m_LineRefs.IsCreated) m_LineRefs.Dispose();
+            if (m_Walks.IsCreated) m_Walks.Dispose();
+            if (m_ExitPoints.IsCreated) m_ExitPoints.Dispose();
             base.OnDestroy();
         }
 
@@ -143,7 +169,7 @@ namespace TransportPlus.Systems
         /// </summary>
         private void CreateInfoview()
         {
-            if (s_Infoview != null || m_InfoviewFailed) return;
+            if (s_InfoviewLight != null || m_InfoviewFailed) return;
             m_InfoviewFailed = true;   // hata olursa bir daha denenmesin; başarıda aşağıda geri alınır
             try
             {
@@ -161,15 +187,27 @@ namespace TransportPlus.Systems
                 view.m_Priority = 1000;
                 view.m_Infomodes = new[] { new InfomodeInfo { m_Mode = stops, m_Priority = 1 } };
 
+                // Koyu şehir (Better Transit View'daki gibi): binalar koyu, renkli hatlar öne çıkar
+                var dark = ScriptableObject.CreateInstance<InfoviewPrefab>();
+                dark.name = kInfoviewDarkName;
+                dark.m_DefaultColor = new UnityEngine.Color(0.16f, 0.17f, 0.20f, 1f);
+                dark.m_SecondaryColor = new UnityEngine.Color(0.30f, 0.31f, 0.35f, 1f);
+                dark.m_IconPath = "coui://ui-mods/TransportPlus-icon.svg";
+                dark.m_Priority = 1001;
+                dark.m_Infomodes = new[] { new InfomodeInfo { m_Mode = stops, m_Priority = 1 } };
+
                 m_PrefabSystem.AddPrefab(stops);
                 m_PrefabSystem.AddPrefab(view);
-                s_Infoview = view;
+                m_PrefabSystem.AddPrefab(dark);
+                s_InfoviewLight = view;
+                s_InfoviewDark = dark;
+                s_Infoview = Dark ? dark : view;
                 m_InfoviewFailed = false;
                 Mod.log.Info("Route infoview added");
             }
             catch (Exception e)
             {
-                s_Infoview = null;
+                s_Infoview = s_InfoviewLight = s_InfoviewDark = null;
                 Mod.log.Error(e, "Could not add the route infoview; routes are drawn without the white background");
             }
         }
@@ -193,6 +231,7 @@ namespace TransportPlus.Systems
                     {
                         CreateInfoview();
                         HideInfoviewPanel();
+                        PickInfoview();
                         if (s_Infoview != null) m_ToolSystem.infoview = s_Infoview;
                     }
                     catch (Exception e) { Mod.log.Warn(e, "White city view could not be turned on"); }
@@ -202,7 +241,7 @@ namespace TransportPlus.Systems
             {
                 if (!m_On) return;
                 m_On = false;
-                try { if (s_Infoview != null && m_ToolSystem.infoview == s_Infoview) m_ToolSystem.infoview = null; }
+                try { if (s_Infoview != null && m_ToolSystem.activeInfoview == s_Infoview) m_ToolSystem.infoview = null; }
                 catch (Exception e) { Mod.log.Warn(e, "White city view could not be turned off"); }
             }
         }
@@ -245,6 +284,40 @@ namespace TransportPlus.Systems
         }
 
         private static bool WantWhite => Mod.Settings == null || Mod.Settings.WhiteCity;
+        /// <summary>Şehir zemini koyu mu (ayar: CityStyle 1).</summary>
+        private static bool Dark => Mod.Settings != null && Mod.Settings.CityStyle == 1;
+
+        private void PickInfoview()
+        {
+            InfoviewPrefab want = Dark ? s_InfoviewDark : s_InfoviewLight;
+            if (want != null) s_Infoview = want;
+        }
+
+        /// <summary>Açık / koyu şehir değişti: görünüm açıksa hemen yeni zemine geç, çizgilerin kenar rengi de değişir.</summary>
+        public void StyleChanged()
+        {
+            m_Dirty = true;
+            if (!m_On) return;
+            try
+            {
+                if (!WantWhite)
+                {
+                    if (s_Infoview != null && m_ToolSystem.activeInfoview == s_Infoview) m_ToolSystem.infoview = null;
+                    return;
+                }
+                CreateInfoview();
+                HideInfoviewPanel();
+                InfoviewPrefab old = s_Infoview;
+                PickInfoview();
+                if (s_Infoview != null && (old != s_Infoview || m_ToolSystem.activeInfoview != s_Infoview))
+                {
+                    m_InfoviewSeen = false;
+                    m_ActivateTries = 0;
+                    m_ToolSystem.infoview = s_Infoview;
+                }
+            }
+            catch (Exception e) { Mod.log.Warn(e, "City style could not be switched"); }
+        }
 
         /// <summary>
         /// Beyaz görünümün durumunu izler: prefab yeni eklendiyse birkaç kare içinde etkinleştirmeyi yeniden dener;
@@ -265,7 +338,7 @@ namespace TransportPlus.Systems
         {
             int hl = -1;
             if (!string.IsNullOrEmpty(lineId) && lineId.Length > 1 && lineId[0] == 'L') int.TryParse(lineId.Substring(1), out hl);
-            if (string.IsNullOrEmpty(type)) type = "bus";
+            if (string.IsNullOrEmpty(type)) type = "all";
             if (type == m_Type && hl == m_Highlight) return;
             m_Type = type;
             m_Highlight = hl;
@@ -277,6 +350,22 @@ namespace TransportPlus.Systems
         public bool ShowVehicles => m_ShowVehicles;
         /// <summary>Panelde seçili taşıt: işareti büyük ve yanıp söner.</summary>
         public void SetFocusVehicle(Entity vehicle) { m_FocusVehicle = vehicle; }
+
+        /// <summary>Ağ haritası dışa aktarılınca gelen yürüme yolları ve çıkışlar.</summary>
+        public void SetWalks(List<KeyValuePair<int, List<float3>>> walks, List<float3> exits)
+        {
+            m_LastJob.Complete();
+            m_Walks.Clear();
+            m_ExitPoints.Clear();
+            if (walks != null)
+                foreach (KeyValuePair<int, List<float3>> w in walks)
+                    for (int i = 0; i + 1 < w.Value.Count; i++)
+                        if (math.distancesq(w.Value[i].xz, w.Value[i + 1].xz) > 0.25f)
+                            m_Walks.Add(new WalkSeg { m_A = w.Value[i], m_B = w.Value[i + 1], m_Kind = w.Key });
+            if (exits != null) foreach (float3 p in exits) m_ExitPoints.Add(p);
+        }
+
+        public void SetShowWalks(bool on) { m_ShowWalks = on; }
 
         /// <summary>Hat ayarları değişince (renk vb.) hemen yeniden kur.</summary>
         public void MarkDirty() => m_Dirty = true;
@@ -308,7 +397,7 @@ namespace TransportPlus.Systems
                     m_LastJob.Complete();
                     Rebuild();
                 }
-                if (m_Stripes.Length == 0 && m_Joints.Length == 0) return;
+                if (m_Stripes.Length == 0 && m_Joints.Length == 0 && m_Walks.Length == 0) return;
 
                 // Kalınlık: kamera yerden ne kadar uzaksa o kadar kalın, ekranda aşağı yukarı aynı görünsün
                 float dist = 600f;
@@ -322,6 +411,11 @@ namespace TransportPlus.Systems
                     m_Stripes = m_Stripes.AsArray(),
                     m_Joints = m_Joints.AsArray(),
                     m_Stops = m_Stops.AsArray(),
+                    m_Stations = m_Stations.AsArray(),
+                    m_Walks = m_Walks.AsArray(),
+                    m_ExitPoints = m_ExitPoints.AsArray(),
+                    m_HasWalks = m_ShowWalks && (m_Type == "all" || m_Type == "subway" || m_Type == "train"),
+                    m_Casing = Dark ? new UnityEngine.Color(0.06f, 0.07f, 0.09f, 1f) : new UnityEngine.Color(1f, 1f, 1f, 1f),
                     m_Lines = m_LineRefs.AsArray(),
                     m_ShowVehicles = m_ShowVehicles,
                     m_Focus = m_FocusVehicle,
@@ -331,7 +425,7 @@ namespace TransportPlus.Systems
                     m_Interpolated = GetComponentLookup<InterpolatedTransform>(true),
                     m_Transforms = GetComponentLookup<Game.Objects.Transform>(true),
                     m_Width = width,
-                    m_Spacing = width * 1.25f,
+                    m_Spacing = width * (m_Type == "all" ? 1.45f : 1.25f),
                     m_Buffer = buffer
                 };
                 m_LastJob = job.Schedule(JobHandle.CombineDependencies(Dependency, deps));
@@ -349,7 +443,12 @@ namespace TransportPlus.Systems
             [ReadOnly] public NativeArray<Stripe> m_Stripes;
             [ReadOnly] public NativeArray<Joint> m_Joints;
             [ReadOnly] public NativeArray<StopMark> m_Stops;
+            [ReadOnly] public NativeArray<StationMark> m_Stations;
+            [ReadOnly] public NativeArray<WalkSeg> m_Walks;
+            [ReadOnly] public NativeArray<float3> m_ExitPoints;
+            public bool m_HasWalks;
             [ReadOnly] public NativeArray<LineRef> m_Lines;
+            public UnityEngine.Color m_Casing;
             [ReadOnly] public BufferLookup<RouteVehicle> m_RouteVehicles;
             [ReadOnly] public BufferLookup<Game.Vehicles.LayoutElement> m_Layouts;
             [ReadOnly] public ComponentLookup<InterpolatedTransform> m_Interpolated;
@@ -362,7 +461,22 @@ namespace TransportPlus.Systems
             public void Execute()
             {
                 var white = new UnityEngine.Color(1f, 1f, 1f, 1f);
-                float edge = m_Width * 0.35f;
+                float edge = m_Width * 0.45f;
+                // Yürüme yolları en altta: çıkış yolu ve tünel kesik çizgi, sokaktan aktarma noktalı
+                if (m_HasWalks)
+                {
+                    var walk = new UnityEngine.Color(0.55f, 0.58f, 0.64f, 1f);
+                    var tunnel = new UnityEngine.Color(0.98f, 0.76f, 0.18f, 1f);
+                    for (int i = 0; i < m_Walks.Length; i++)
+                    {
+                        WalkSeg w = m_Walks[i];
+                        UnityEngine.Color c = w.m_Kind == 1 ? tunnel : walk;
+                        float ww = m_Width * (w.m_Kind == 2 ? 0.35f : 0.5f);
+                        m_Buffer.DrawDashedLine(c, c, 0f, OverlayRenderSystem.StyleFlags.Projected, new Line3.Segment(w.m_A, w.m_B), ww, m_Width * (w.m_Kind == 2 ? 0.6f : 1.6f), m_Width * 0.9f);
+                    }
+                    for (int i = 0; i < m_ExitPoints.Length; i++)
+                        m_Buffer.DrawCircle(new UnityEngine.Color(0.11f, 0.12f, 0.15f, 1f), white, m_Width * 0.35f, OverlayRenderSystem.StyleFlags.Projected, new float2(0f, 1f), m_ExitPoints[i], m_Width * 1.9f);
+                }
                 // 1) beyaz kenarlar, 2) renkler: her renk kendi kenarının üstünde, birleşmelerde dikiş yok
                 for (int pass = 0; pass < 2; pass++)
                 {
@@ -370,7 +484,7 @@ namespace TransportPlus.Systems
                     {
                         Stripe s = m_Stripes[i];
                         Bezier4x3 c = s.m_Slot == 0f ? s.m_Curve : NetUtils.OffsetCurveLeftSmooth(s.m_Curve, new float2(s.m_Slot * m_Spacing));
-                        Draw(c, s.m_Color, s.m_Scale, pass, white, edge);
+                        Draw(c, s.m_Color, s.m_Scale, pass, m_Casing, edge);
                     }
                     for (int i = 0; i < m_Joints.Length; i++)
                     {
@@ -378,7 +492,7 @@ namespace TransportPlus.Systems
                         float3 a = j.m_A + Left(j.m_TanA) * (j.m_Slot.x * m_Spacing);
                         float3 b = j.m_B + Left(j.m_TanB) * (j.m_Slot.y * m_Spacing);
                         if (math.distancesq(a.xz, b.xz) < 0.01f) continue;
-                        Draw(NetUtils.FitCurve(a, j.m_TanA, j.m_TanB, b), j.m_Color, j.m_Scale, pass, white, edge);
+                        Draw(NetUtils.FitCurve(a, j.m_TanA, j.m_TanB, b), j.m_Color, j.m_Scale, pass, m_Casing, edge);
                     }
                 }
                 float d = m_Width * 1.7f;
@@ -389,7 +503,16 @@ namespace TransportPlus.Systems
                     float3 t = MathUtils.Tangent(s.m_Curve, s.m_T);
                     p += Left(t) * (s.m_Slot * m_Spacing);
                     float dd = d * s.m_Scale;
-                    m_Buffer.DrawCircle(s.m_Color, white, dd * 0.25f, OverlayRenderSystem.StyleFlags.Projected, new float2(0f, 1f), p, dd);
+                    // beyaz dolgu, hattın renginde kalın halka
+                    m_Buffer.DrawCircle(s.m_Color, white, dd * 0.28f, OverlayRenderSystem.StyleFlags.Projected, new float2(0f, 1f), p, dd);
+                }
+                // Aktarma / çok hatlı istasyonlar: hepsini örten tek daire, koyu halka (kenarı zemin rengiyle ayrılır)
+                for (int i = 0; i < m_Stations.Length; i++)
+                {
+                    StationMark st = m_Stations[i];
+                    float dd = d * 1.15f + math.max(0f, st.m_Count - 1f) * m_Spacing;
+                    m_Buffer.DrawCircle(m_Casing, m_Casing, 0f, OverlayRenderSystem.StyleFlags.Projected, new float2(0f, 1f), st.m_Pos, dd + edge * 2f);
+                    m_Buffer.DrawCircle(st.m_Ring, white, d * 0.3f, OverlayRenderSystem.StyleFlags.Projected, new float2(0f, 1f), st.m_Pos, dd);
                 }
                 if (m_ShowVehicles || m_Focus != Entity.Null) DrawVehicles(white);
             }
@@ -433,10 +556,10 @@ namespace TransportPlus.Systems
                 p = default; return false;
             }
 
-            private void Draw(Bezier4x3 c, UnityEngine.Color color, float scale, int pass, UnityEngine.Color white, float edge)
+            private void Draw(Bezier4x3 c, UnityEngine.Color color, float scale, int pass, UnityEngine.Color casing, float edge)
             {
                 float w = m_Width * scale;
-                if (pass == 0) { white.a = color.a; m_Buffer.DrawCurve(white, white, 0f, OverlayRenderSystem.StyleFlags.Projected, c, w + edge, new float2(1f, 1f)); }
+                if (pass == 0) { casing.a = color.a; m_Buffer.DrawCurve(casing, casing, 0f, OverlayRenderSystem.StyleFlags.Projected, c, w + edge, new float2(1f, 1f)); }
                 else m_Buffer.DrawCurve(color, color, 0f, OverlayRenderSystem.StyleFlags.Projected, c, w, new float2(1f, 1f));
             }
 
@@ -458,17 +581,29 @@ namespace TransportPlus.Systems
             m_Stripes.Clear();
             m_Joints.Clear();
             m_Stops.Clear();
+            m_Stations.Clear();
             m_LineRefs.Clear();
             var lines = new List<Entity>();
+            var typeOf = new Dictionary<Entity, string>();
+            bool allTypes = m_Type == "all";
             NativeArray<Entity> all = m_LineQuery.ToEntityArray(Allocator.Temp);
             try
             {
                 foreach (Entity e in all)
-                    if (TypeOf(e) == m_Type) lines.Add(e);
+                {
+                    string t = TypeOf(e);
+                    if (t == null || !(allTypes || t == m_Type)) continue;
+                    lines.Add(e);
+                    typeOf[e] = t;
+                }
             }
             finally { all.Dispose(); }
-            // Sıra sabit kalsın: hat numarasına göre (yan yana dizilişte her yolda aynı düzen)
-            lines.Sort((a, b) => Number(a).CompareTo(Number(b)));
+            // Sıra sabit kalsın: önce tür (kalın raylılar yolun ortasında), sonra hat numarası
+            lines.Sort((a, b) =>
+            {
+                int r = TypeRank(typeOf[a]).CompareTo(TypeRank(typeOf[b]));
+                return r != 0 ? r : Number(a).CompareTo(Number(b));
+            });
 
             var edgeLines = new Dictionary<Entity, List<int>>();        // yol → üstünden geçen hatlar (sırayla)
             var ranges = new Dictionary<long, float2>();               // (hat, yol) → kullanılan aralık [tmin, tmax]
@@ -531,6 +666,7 @@ namespace TransportPlus.Systems
             for (int li = 0; li < lines.Count; li++) if (any && lines[li].Index == m_Highlight) order.Add(li);   // seçili hat en üstte
 
             var edgeCache = new Dictionary<Entity, Bezier4x3>();
+            var stationMarks = new Dictionary<long, List<StopMark>>();
             Func<Entity, Bezier4x3> curveOf = e =>
             {
                 if (!edgeCache.TryGetValue(e, out Bezier4x3 c)) edgeCache[e] = c = EntityManager.GetComponentData<Curve>(e).m_Bezier;
@@ -542,7 +678,7 @@ namespace TransportPlus.Systems
                 bool hl = any && lines[li].Index == m_Highlight;
                 UnityEngine.Color color = LineColor(lines[li]);
                 if (any && !hl) color = UnityEngine.Color.Lerp(color, new UnityEngine.Color(0.86f, 0.86f, 0.86f, 1f), 0.6f);
-                float scale = hl ? 1.3f : 1f;
+                float scale = (hl ? 1.3f : 1f) * (allTypes ? TypeScale(typeOf[lines[li]]) : 1f);
                 m_LineRefs.Add(new LineRef { m_Line = lines[li], m_Color = color, m_Scale = scale });
 
                 // Yol parçaları
@@ -603,8 +739,41 @@ namespace TransportPlus.Systems
                         if (dist < best) { best = dist; bestT = t; bestSlot = slotOf[key]; bestCurve = c; }
                     }
                     if (best > 60f) continue;
-                    m_Stops.Add(new StopMark { m_Curve = bestCurve, m_T = bestT, m_Slot = bestSlot, m_Color = color, m_Scale = scale });
+                    var mark = new StopMark { m_Curve = bestCurve, m_T = bestT, m_Slot = bestSlot, m_Color = color, m_Scale = scale };
+                    // Aynı binadaki (ya da aynı noktadaki) duraklar tek istasyonda toplanır
+                    Entity stop = EntityManager.GetComponentData<Connected>(wp).m_Connected;
+                    long sk = StationKey(stop, pos);
+                    if (!stationMarks.TryGetValue(sk, out List<StopMark> ms)) stationMarks[sk] = ms = new List<StopMark>();
+                    ms.Add(mark);
                 }
+            }
+
+            // Tek hatlı duraklar halkalı nokta, birden çok hatlı istasyonlar tek büyük daire
+            var ringDark = new UnityEngine.Color(0.11f, 0.12f, 0.15f, 1f);
+            foreach (KeyValuePair<long, List<StopMark>> kv in stationMarks)
+            {
+                List<StopMark> ms = kv.Value;
+                var colors = new HashSet<int>();
+                float3 sum = default;
+                float minSlot = float.MaxValue, maxSlot = float.MinValue;
+                foreach (StopMark m in ms)
+                {
+                    UnityEngine.Color c = m.m_Color;
+                    colors.Add(((int)(c.r * 255) << 16) | ((int)(c.g * 255) << 8) | (int)(c.b * 255));
+                    sum += MathUtils.Position(m.m_Curve, m.m_T);
+                    minSlot = math.min(minSlot, m.m_Slot); maxSlot = math.max(maxSlot, m.m_Slot);
+                }
+                if (ms.Count == 1 || colors.Count == 1)
+                {
+                    foreach (StopMark m in ms) m_Stops.Add(m);
+                    continue;
+                }
+                m_Stations.Add(new StationMark
+                {
+                    m_Pos = sum / ms.Count,
+                    m_Count = math.max(2f, maxSlot - minSlot + 1f),
+                    m_Ring = ringDark
+                });
             }
 
             m_GroundY = yCount > 0 ? ySum / yCount : 0f;
@@ -614,6 +783,27 @@ namespace TransportPlus.Systems
         // ---------------------------------------------------------------- yardımcılar
 
         private string TypeOf(Entity line) => LineTypes.Of(EntityManager, line);
+
+        private static int TypeRank(string t) =>
+            t == "train" ? 0 : t == "subway" ? 1 : t == "tram" ? 2 : t == "cablecar" ? 3 : t == "ship" ? 4 : 5;
+
+        /// <summary>Tümü görünümünde türe göre kalınlık: raylılar kalın, otobüs ince (gerçek haritalardaki gibi).</summary>
+        private static float TypeScale(string t) =>
+            t == "train" ? 1.25f : t == "subway" ? 1.15f : t == "tram" ? 0.95f : t == "cablecar" ? 0.85f : t == "ship" ? 0.85f : 0.72f;
+
+        /// <summary>İstasyon anahtarı: durağın en üstteki sahibi (bina); sahibi yoksa 20 m'lik ızgara hücresi.</summary>
+        private long StationKey(Entity stop, float3 pos)
+        {
+            Entity e = stop, top = Entity.Null;
+            for (int i = 0; i < 6 && e != Entity.Null && EntityManager.HasComponent<Owner>(e); i++)
+            {
+                e = EntityManager.GetComponentData<Owner>(e).m_Owner;
+                if (e != Entity.Null) top = e;
+            }
+            if (top != Entity.Null && EntityManager.HasComponent<Game.Buildings.Building>(top)) return ((long)1 << 62) | (uint)top.Index;
+            int gx = (int)math.floor(pos.x / 20f), gz = (int)math.floor(pos.z / 20f);
+            return ((long)gx << 32) ^ (uint)gz;
+        }
 
         private int Number(Entity line) =>
             EntityManager.HasComponent<RouteNumber>(line) ? EntityManager.GetComponentData<RouteNumber>(line).m_Number : line.Index;
@@ -669,13 +859,77 @@ namespace TransportPlus.Systems
             switch (data.m_TransportType.ToString())
             {
                 case "Bus": return "bus";
-                case "Tram": return "tram";
+                case "Tram": return IsCableCar(em, line) ? "cablecar" : "tram";
                 case "Subway": return "subway";
                 case "Train": return "train";
                 case "Ship":
                 case "Ferry": return "ship";
                 default: return null;
             }
+        }
+
+        // ---------------------------------------------------------------- teleferik (CableCars by Vttoc)
+
+        private static PrefabSystem s_Prefabs;
+        private static readonly Dictionary<Entity, bool> s_CablePrefab = new Dictionary<Entity, bool>();
+
+        /// <summary>
+        /// CableCars (Transport Network, Vttoc) teleferiği tramvay sistemi üzerinden çalıştırır: hat bir tramvay hattıdır,
+        /// aracı "Gondola", istasyonları "CableCar" adlı prefablardır. Böyle bir tramvay hattı teleferik sayılır.
+        /// Mod kurulu değilse bu adlarda prefab olmadığı için tür hiç ortaya çıkmaz.
+        /// </summary>
+        public static bool IsCableCar(EntityManager em, Entity line)
+        {
+            try
+            {
+                if (em.HasComponent<Game.Routes.VehicleModel>(line))
+                {
+                    Game.Routes.VehicleModel vm = em.GetComponentData<Game.Routes.VehicleModel>(line);
+                    if (CablePrefab(em, vm.m_PrimaryPrefab)) return true;
+                }
+                if (em.HasBuffer<RouteVehicle>(line))
+                {
+                    DynamicBuffer<RouteVehicle> vs = em.GetBuffer<RouteVehicle>(line, true);
+                    for (int i = 0; i < vs.Length && i < 3; i++)
+                        if (em.HasComponent<PrefabRef>(vs[i].m_Vehicle) && CablePrefab(em, em.GetComponentData<PrefabRef>(vs[i].m_Vehicle).m_Prefab)) return true;
+                }
+                if (em.HasBuffer<RouteWaypoint>(line))
+                {
+                    DynamicBuffer<RouteWaypoint> wps = em.GetBuffer<RouteWaypoint>(line, true);
+                    for (int i = 0; i < wps.Length && i < 6; i++)
+                    {
+                        Entity wp = wps[i].m_Waypoint;
+                        if (!em.HasComponent<Connected>(wp)) continue;
+                        Entity e = em.GetComponentData<Connected>(wp).m_Connected;
+                        for (int depth = 0; depth < 4 && e != Entity.Null; depth++)
+                        {
+                            if (em.HasComponent<PrefabRef>(e) && CablePrefab(em, em.GetComponentData<PrefabRef>(e).m_Prefab)) return true;
+                            e = em.HasComponent<Owner>(e) ? em.GetComponentData<Owner>(e).m_Owner : Entity.Null;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        private static bool CablePrefab(EntityManager em, Entity prefab)
+        {
+            if (prefab == Entity.Null) return false;
+            if (s_CablePrefab.TryGetValue(prefab, out bool yes)) return yes;
+            yes = false;
+            try
+            {
+                if (s_Prefabs == null) s_Prefabs = World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<PrefabSystem>();
+                if (s_Prefabs != null && s_Prefabs.TryGetPrefab(prefab, out PrefabBase pb) && pb != null)
+                {
+                    string n = pb.name.ToLowerInvariant().Replace(" ", "").Replace("_", "");
+                    yes = n.Contains("cablecar") || n.Contains("gondola") || n.Contains("teleferik");
+                }
+            }
+            catch (Exception) { }
+            s_CablePrefab[prefab] = yes;
+            return yes;
         }
     }
 }

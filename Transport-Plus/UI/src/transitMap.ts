@@ -12,7 +12,7 @@ import { THEMES, themeById, Theme, Palette } from "./themes";
 export type { Palette, Theme } from "./themes";
 export { THEMES, themeById, themeByN } from "./themes";
 
-export type LineType = "subway" | "train" | "tram" | "ship" | "bus";
+export type LineType = "subway" | "train" | "tram" | "cablecar" | "ship" | "bus";
 export const DARK: Palette = themeById("game").pal;
 export const LIGHT: Palette = themeById("istanbul").pal;
 
@@ -21,10 +21,11 @@ export const TYPES = {
   train:  { w: 7.5, rank: 0 },
   subway: { w: 6.5, rank: 1 },
   tram:   { w: 4,   rank: 2 },
-  ship:   { w: 2,   rank: 3 },
-  bus:    { w: 2.6, rank: 4 }
+  cablecar: { w: 3, rank: 3 },
+  ship:   { w: 2,   rank: 4 },
+  bus:    { w: 2.6, rank: 5 }
 };
-export const TYPE_ORDER: LineType[] = ["subway", "train", "tram", "ship", "bus"];
+export const TYPE_ORDER: LineType[] = ["subway", "train", "tram", "cablecar", "ship", "bus"];
 /** İstasyon adları: 0 = hepsi, 1 = yalnızca aktarma istasyonları, 2 = hiçbiri */
 export type LabelLevel = 0 | 1 | 2;
 const MAX_NAME = 26;
@@ -36,6 +37,13 @@ const FONT = "Overpass, sans-serif";
 const hyp = Math.hypot;
 const f1 = p => p[0].toFixed(1) + "," + p[1].toFixed(1);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/** [x,z,x,z,...] → harita noktaları [[gx,gy],...]; geçersizse null */
+const flat = (a): number[][] | null => {
+  if (!Array.isArray(a) || a.length < 4) return null;
+  const pts = [];
+  for (let j = 0; j + 1 < a.length; j += 2) { const x = +a[j], z = +a[j + 1]; if (isFinite(x) && isFinite(z)) pts.push([x * SC, -z * SC]); }
+  return pts.length > 1 ? pts : null;
+};
 const lum = hex => { let h = hex.replace("#", ""); if (h.length === 3) h = h.split("").map(c => c + c).join(""); const n = parseInt(h.slice(0, 6), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
 export const chipText = c => lum(c) > 0.62 ? "#1c2027" : "#ffffff";
 
@@ -60,6 +68,8 @@ export class TransitMap {
   M: any = null; G: any = null; FULL: any = null;
   anchor = 0.06; eq = 0.5;
   hidden = new Set<string>();
+  /** Coğrafi haritada istasyon çıkışları ve yürüme yolları çizilsin mi */
+  showExits = true;
   theme: Theme = THEMES[0];
   palette: Palette = THEMES[0].pal;
 
@@ -79,7 +89,9 @@ export class TransitMap {
       if (!s || s.id == null) continue;
       const x = +s.x, z = +s.z;
       if (!isFinite(x) || !isFinite(z)) continue;
-      S.set(String(s.id), { id: String(s.id), k: String(s.k ?? ""), name: String(s.name ?? s.id), out: !!s.out, wx: x, wy: +s.y || 0, wz: z, gx: x * SC, gy: -z * SC, sx: x * SC, sy: -z * SC });
+      // Çıkışlar: A istasyonun kendisi; B, C... giriş binaları (yürüme yolu p: [x,z,...], m metre, ok bağlı mı)
+      const ex = Array.isArray(s.ex) ? s.ex.filter(e => e && e.n).map(e => ({ n: String(e.n), x: +e.x || 0, z: +e.z || 0, m: +e.m || 0, ok: e.ok !== 0, p: flat(e.p) })) : null;
+      S.set(String(s.id), { id: String(s.id), k: String(s.k ?? ""), name: String(s.name ?? s.id), out: !!s.out, wx: x, wy: +s.y || 0, wz: z, gx: x * SC, gy: -z * SC, sx: x * SC, sy: -z * SC, ex, dep: +s.dep || 0 });
     }
     pullInOutside(S);
     const lines = [], taken = new Set();
@@ -124,7 +136,7 @@ export class TransitMap {
     const water = wsrc.map(w => densify(w.p.map(([x, z]) => [x * SC, -z * SC]), 28));
     const labels = (d.labels || []).filter(l => l && l.text).map(l => ({ text: String(l.text), gx: l.x * SC, gy: -l.z * SC, rot: +l.rot || 0 }));
     // Aktarma: farklı hatlardaki yakın iki istasyon (ör. tren istasyonu + yanındaki metro)
-    const transfers = (d.transfers || []).map(t => ({ a: String(t.a), b: String(t.b), m: +t.m || 0, user: !!t.u }))
+    const transfers = (d.transfers || []).map(t => ({ a: String(t.a), b: String(t.b), m: +t.m || 0, user: !!t.u, walk: flat(t.w), wl: +t.wl || 0, tun: t.t === 1 }))
       .filter(t => t.a !== t.b && S.has(t.a) && S.has(t.b));
     try { passThrough(S, lines); } catch (e) { console.log("[Transport+] pass-through detection failed: " + e); for (const l of lines) { l.path = l.stops; l.pathStop = l.stops.map(() => true); } }
     this.M = { city: String(d.city || ""), S, lines, water, waterD, waterS: water, labels, transfers, diag: d.diag || null };
@@ -445,10 +457,10 @@ export class TransitMap {
     for (const t of M.transfers || []) {
       const A = STm.get(t.a), B = STm.get(t.b);
       if (!A || !B) continue;
-      (A.xfer = A.xfer || []).push({ other: B, m: t.m, user: t.user });
-      (B.xfer = B.xfer || []).push({ other: A, m: t.m, user: t.user });
+      (A.xfer = A.xfer || []).push({ other: B, m: t.m, user: t.user, wl: t.wl, tun: t.tun, walk: !!t.walk });
+      (B.xfer = B.xfer || []).push({ other: A, m: t.m, user: t.user, wl: t.wl, tun: t.tun, walk: !!t.walk });
       if (hyp(A.cx - B.cx, A.cy - B.cy) < 1) continue; // şematikte tek istasyon olarak çizilir (aşağıda)
-      XF.push({ A, B, m: t.m });
+      XF.push({ A, B, m: t.m, walk: t.walk, tun: t.tun });
       segs.push([A.cx, A.cy, B.cx, B.cy, 3.5]);
     }
     // Aynı yere oturan aktarma çiftleri: tek aktarma simgesi, ad bir kez (farklıysa "A / B")
@@ -646,6 +658,8 @@ export class TransitMap {
     for (const { l, d, o } of paths) {
       out.push(`<path data-line="${esc(l.id)}" d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w}" stroke-linejoin="round"${o}/>`);
       if (T.railDash && l.type === "train") out.push(`<path d="${d}" fill="none" stroke="${C.land}" stroke-width="${(l.w * 0.34).toFixed(1)}" stroke-dasharray="5 5"${o}/>`);
+      // teleferik: halat görünümü, çizginin içinde kara renginde noktalar
+      if (l.type === "cablecar") out.push(`<path d="${d}" fill="none" stroke="${C.land}" stroke-width="${(l.w * 0.45).toFixed(1)}" stroke-dasharray="0.1 6" stroke-linecap="round"${o}/>`);
     }
     // ara duraklar
     for (const s of G.ST) {
@@ -665,7 +679,28 @@ export class TransitMap {
     }
     // aktarma bağlantısı: istasyon simgelerinin altında ince geçit; elle işaretlenenler aynı görünür
     const inner = 2 * (T.hubR - 2), outer = inner + 2 * T.hubW, linkIn = 3.6, linkOut = linkIn + 2 * T.hubW;
+    // Coğrafi haritada gerçek yürüme yolları: istasyon çıkışlarına giden yollar ve aktarma tünelleri (kesik çizgi), çıkış harfleri
+    const geoWalks = G.mode === "geo" && this.showExits;
+    if (geoWalks) {
+      for (const x of G.XF || []) if (x.walk) {
+        const o = dim(x.A.ids.concat(x.B.ids));
+        out.push(`<path d="${smoothPath(x.walk)}" fill="none" stroke="${x.tun ? "#d9952b" : C.muted}" stroke-width="2.2" stroke-dasharray="${x.tun ? "5 3" : "1.5 3"}" stroke-linecap="round"${o}/>`);
+      }
+      for (const s of G.ST) {
+        if (!s.s.ex) continue;
+        const o = dim(s.ids);
+        for (const e of s.s.ex) {
+          if (e.n === "A") continue;
+          if (e.p) out.push(`<path d="${smoothPath(e.p)}" fill="none" stroke="${C.muted}" stroke-width="1.6" stroke-dasharray="4 3"${o}/>`);
+          else if (!e.ok) out.push(`<line x1="${s.cx.toFixed(1)}" y1="${s.cy.toFixed(1)}" x2="${(e.x * SC).toFixed(1)}" y2="${(-e.z * SC).toFixed(1)}" stroke="${C.muted}" stroke-width="1" stroke-dasharray="1 3"${o}/>`);
+          const ex = e.x * SC, ey = -e.z * SC;
+          out.push(`<rect x="${(ex - 4.5).toFixed(1)}" y="${(ey - 4.5).toFixed(1)}" width="9" height="9" rx="1.5" fill="${e.ok ? C.ink : C.muted}"${o}/>`
+            + `<text x="${ex.toFixed(1)}" y="${(ey + 2.5).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="7" fill="${C.land}"${o}>${esc(e.n)}</text>`);
+        }
+      }
+    }
     for (const x of G.XF || []) {
+      if (geoWalks && x.walk) continue;
       const o = dim(x.A.ids.concat(x.B.ids));
       const c = `x1="${x.A.cx.toFixed(1)}" y1="${x.A.cy.toFixed(1)}" x2="${x.B.cx.toFixed(1)}" y2="${x.B.cy.toFixed(1)}"`;
       out.push(`<line ${c} stroke="${T.hubInk}" stroke-width="${linkOut.toFixed(1)}" stroke-linecap="round"${o}/><line ${c} stroke="${T.hubFill}" stroke-width="${linkIn}" stroke-linecap="round"${o}/>`);

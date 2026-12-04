@@ -99,6 +99,11 @@ namespace TransportPlus.Systems
             AddBinding(new TriggerBinding<string>(kGroup, "focusVehicle", k => Queue(() => FocusVehicle(k))));
             AddBinding(new TriggerBinding<string>(kGroup, "followVehicle", k => Queue(() => FollowVehicle(k))));
             AddBinding(new TriggerBinding(kGroup, "resetStats", () => Queue(ResetStats)));
+            // Kalkış kontrolü: kip (0 kapalı, 1 düzenli aralık, 2 tarifeli) ve dakika; -1 değiştirmez
+            AddBinding(new TriggerBinding<int, int>(kGroup, "setDispatch", (mode, min) => Queue(() =>
+            {
+                if (Valid) DepartureControlSystem.SetRule(EntityManager, m_Selected, mode, min);
+            })));
         }
 
         protected override void OnGameLoadingComplete(Colossal.Serialization.Entities.Purpose purpose, GameMode mode)
@@ -530,6 +535,7 @@ namespace TransportPlus.Systems
 
             // Duraklar
             AppendStops(sb, line, ex);
+            sb.Append(",\"disp\":").Append(DepartureControlSystem.Json(EntityManager, line));
             sb.Append(",\"since\":").Append(Num((float)((UnityEngine.Time.realtimeSinceStartupAsDouble - m_SampleStart) / 60.0)));
             sb.Append('}');
             m_Detail.Update(sb.ToString());
@@ -617,6 +623,19 @@ namespace TransportPlus.Systems
         /// </summary>
         private void AppendVehicles(StringBuilder sb, Entity line, TransitExporter ex)
         {
+            // yol noktası → durak sırası (AppendStops ile aynı kural): taşıt şeridinde aracın hangi durağa gittiği
+            var stopIdx = new Dictionary<Entity, int>();
+            {
+                DynamicBuffer<RouteWaypoint> wl = EntityManager.GetBuffer<RouteWaypoint>(line, true);
+                for (int i = 0, k = 0; i < wl.Length; i++)
+                {
+                    Entity w = wl[i].m_Waypoint;
+                    if (w == Entity.Null || !EntityManager.HasComponent<Connected>(w)) continue;
+                    Entity st = EntityManager.GetComponentData<Connected>(w).m_Connected;
+                    if (st == Entity.Null || !EntityManager.Exists(st)) continue;
+                    stopIdx[w] = k++;
+                }
+            }
             sb.Append(",\"vehicles\":[");
             if (EntityManager.HasBuffer<RouteVehicle>(line))
             {
@@ -641,9 +660,11 @@ namespace TransportPlus.Systems
                         if ((f & PublicTransportFlags.Full) != 0) state += "+full";
                     }
                     string next = "";
+                    int ni = -1;
                     if (EntityManager.HasComponent<Target>(v))
                     {
                         Entity wp = EntityManager.GetComponentData<Target>(v).m_Target;
+                        if (!stopIdx.TryGetValue(wp, out ni)) ni = -1;
                         if (wp != Entity.Null && EntityManager.HasComponent<Connected>(wp))
                         {
                             Entity stop = EntityManager.GetComponentData<Connected>(wp).m_Connected;
@@ -658,7 +679,7 @@ namespace TransportPlus.Systems
                     sb.Append("{\"e\":").Append(TransitExporter.Str(Key(v)))
                       .Append(",\"id\":").Append(TransitExporter.Str(m_PrefabSystem.GetPrefabName(prefab)))
                       .Append(",\"pax\":").Append(tmp.Count).Append(",\"cap\":").Append(Capacity(v)).Append(",\"cars\":").Append(cars)
-                      .Append(",\"st\":").Append(TransitExporter.Str(state)).Append(",\"next\":").Append(TransitExporter.Str(next ?? ""))
+                      .Append(",\"st\":").Append(TransitExporter.Str(state)).Append(",\"next\":").Append(TransitExporter.Str(next ?? "")).Append(",\"ni\":").Append(ni)
                       .Append(",\"kmh\":").Append(Num(speed * 3.6f)).Append(",\"km\":").Append(Num(odo / 1000f))
                       .Append(",\"x\":").Append(Num(pos.x)).Append(",\"y\":").Append(Num(pos.y)).Append(",\"z\":").Append(Num(pos.z)).Append('}');
                 }

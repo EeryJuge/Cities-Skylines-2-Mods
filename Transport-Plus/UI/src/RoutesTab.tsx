@@ -4,7 +4,7 @@ import { useLocalization } from "cs2/l10n";
 import {
   routesData$, refreshRoutes, jumpTo, worldView$, setWorldView, setWorldSelection,
   lineDetail$, selectLine, setTicket, setVehicles, setSchedule, setLineActive, setModel, resetStats,
-  showVehicles, focusVehicle, followVehicle, options$, setOption } from "./bindings";
+  showVehicles, focusVehicle, followVehicle, options$, setOption, setDispatch } from "./bindings";
 import { ModelPicker } from "./ModelPicker";
 import { TYPE_ORDER, chipText } from "./transitMap";
 import { parseRoutes } from "./cartoMap";
@@ -131,6 +131,95 @@ const TransferDiscount = ({ tr }: { tr: TR }) => {
   );
 };
 
+/**
+ * Kalkış kontrolü (Advanced Transit Operations'tan esinlenir): araçların yığılmasını önleyen bekletme ya da ilk duraktan tarifeli kalkış.
+ * Kayıtlar bu oturumda tutulur: düzenlilik, zamanında / geç kalkışlar, bekletmeler.
+ */
+const Dispatch = ({ tr, d, headwayMin }: { tr: TR; d: any; headwayMin: number }) => {
+  const x = d.disp || { mode: 0, min: 0 };
+  const mode: number = x.mode || 0;
+  const min: number = x.min > 0 ? x.min : Math.max(2, Math.min(60, Math.round(headwayMin || 10)));
+  return (
+    <div style={S.section}>
+      <div style={S.label}>{tr("Dispatch", "Departure control")}</div>
+      <Seg items={[[0, tr("Off", "Off")], [1, tr("DispEven", "Even spacing")], [2, tr("DispTable", "Timetable")]]} value={mode}
+        onPick={v => setDispatch(v, v === 2 && !(x.min > 0) ? min : -1)} />
+      <div style={{ fontSize: "11rem", color: C.muted, marginTop: "6rem", lineHeight: 1.35 }}>
+        {mode === 1 ? tr("DispEvenHint", "Vehicles wait a little at the first and middle stop when the one in front left too recently, so they stop bunching up.")
+          : mode === 2 ? tr("DispTableHint", "Vehicles leave the first stop only on the clock, every few minutes from the full hour. A late vehicle leaves at once.")
+          : tr("DispOffHint", "Vehicles leave stops when the game decides.")}
+      </div>
+      {mode === 2 ? (
+        <div style={{ marginTop: "8rem" }}>
+          <div style={{ fontSize: "12rem", marginBottom: "2rem" }}>{tr("DispEvery", "Leave the first stop every")}</div>
+          <Stepper value={min} min={1} max={60} step={1} fmt={v => `${v} ${tr("Min", "min")}`} onSet={v => setDispatch(-1, v)} />
+        </div>
+      ) : null}
+      {mode > 0 && x.dep !== undefined ? (
+        <div style={{ display: "flex", marginTop: "10rem" }}>
+          <div style={S.stat}><div style={{ ...S.statV, color: x.reg >= 80 ? C.good : x.reg >= 55 ? C.warn : x.reg >= 0 ? C.bad : C.ink }}>{x.reg >= 0 ? (tr("Lang", "en") === "tr" ? `%${x.reg}` : `${x.reg}%`) : "–"}</div><div style={S.statL}>{tr("Regularity", "regularity")}</div></div>
+          {mode === 2
+            ? <div style={S.stat}><div style={S.statV}>{`${x.onTime} / ${x.late}`}</div><div style={S.statL}>{tr("OnTimeLate", "on time / late")}</div></div>
+            : <div style={S.stat}><div style={S.statV}>{x.gap ? `${x.gap} ${tr("Min", "min")}` : "–"}</div><div style={S.statL}>{tr("AvgGap", "average gap")}</div></div>}
+          <div style={S.stat}><div style={S.statV}>{String(x.holds)}</div><div style={S.statL}>{`${tr("Holds", "holds")} · ${x.holdMin} ${tr("Min", "min")}`}</div></div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+/** Hat şeridi: duraklar soldan sağa, araçlar gittikleri durağın hemen önünde (durakta bekleyenler durağın üstünde). */
+const LineStrip = ({ tr, color, stops, vehs }: { tr: TR; color: string; stops: any[]; vehs: any[] }) => {
+  const n = stops.length;
+  if (n < 2) return null;
+  const pos = (i: number) => (n === 1 ? 50 : 4 + (92 * i) / (n - 1));
+  return (
+    <div style={S.section}>
+      <div style={S.label}>{tr("Strip", "Vehicles along the line")}</div>
+      <div style={{ position: "relative", height: "34rem", margin: "4rem 0 2rem" }}>
+        <div style={{ position: "absolute", left: "4%", right: "4%", top: "16rem", height: "4rem", borderRadius: "2rem", background: color }} />
+        {stops.map((s: any, i: number) => {
+          const d = n > 24 ? 6 : n > 14 ? 8 : 10;
+          return <div key={i} style={{ position: "absolute", left: `${pos(i)}%`, top: `${18 - d / 2}rem`, width: `${d}rem`, height: `${d}rem`, marginLeft: `${-d / 2}rem`, borderRadius: `${d / 2}rem`, background: "#ffffff", border: `${d > 6 ? 2 : 1}rem solid ${color}`, boxSizing: "border-box" }} />;
+        })}
+        {vehs.filter((v: any) => v.ni >= 0).map((v: any, k: number) => {
+          const at = v.st.indexOf("boarding") === 0;
+          const i = v.ni, p = at || i === 0 ? pos(i) : (pos(i - 1) + pos(i)) / 2;
+          const ld = v.cap > 0 ? v.pax / v.cap : 0;
+          return <div key={v.e} style={{ position: "absolute", left: `${p}%`, top: at ? "0rem" : "2rem", width: "12rem", height: "10rem", marginLeft: "-6rem", borderRadius: "3rem",
+            background: ld > 0.9 ? C.bad : ld > 0.6 ? C.warn : C.ink, border: "1px solid #0d0f13" }} />;
+        })}
+      </div>
+      <div style={{ display: "flex", fontSize: "10rem", color: C.muted }}>
+        <span style={{ flex: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>{stops[0].n}</span>
+        <span style={{ flex: 1, textAlign: "right", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>{stops[n - 1].n}</span>
+      </div>
+      <div style={{ fontSize: "11rem", color: C.muted, marginTop: "4rem", lineHeight: 1.35 }}>{tr("StripHint", "Each block is a vehicle; raised blocks are at a stop. Red = nearly full. Vehicles close together are bunching.")}</div>
+    </div>
+  );
+};
+
+/** Kesit yükü: iki durak arasında araçlarda tahmini yolcu (binen − inen birikimi). En yoğun kesit hattın darboğazıdır. */
+const SectionLoad = ({ tr, color, stops }: { tr: TR; color: string; stops: any[] }) => {
+  if (stops.length < 2 || !stops.some((s: any) => s.on + s.off > 0)) return null;
+  let c = 0; const raw = stops.map((s: any) => (c += (s.on || 0) - (s.off || 0)));
+  const lo = Math.min(0, ...raw), load = raw.map(v => v - lo), mx = Math.max(1, ...load);
+  const peak = load.indexOf(Math.max(...load));
+  return (
+    <div style={S.section}>
+      <div style={S.label}>{tr("SectionLoad", "Load between stops")}</div>
+      <div style={{ display: "flex", alignItems: "flex-end", height: "54rem" }}>
+        {load.map((v, i) => (
+          <div key={i} style={{ flex: 1, margin: "0 1rem", height: `${Math.max(2, (v / mx) * 100)}%`, background: color, opacity: i === peak ? 1 : 0.55, borderRadius: "2rem 2rem 0 0" }} />
+        ))}
+      </div>
+      <div style={{ fontSize: "11rem", color: C.muted, marginTop: "6rem", lineHeight: 1.35 }}>
+        {`${tr("Busiest", "Busiest section")}: ${stops[peak].n} → ${stops[(peak + 1) % stops.length].n} · ~${Math.round(load[peak])} ${tr("Pax", "passengers")}`}
+      </div>
+    </div>
+  );
+};
+
 export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => string }) => {
   const { translate } = useLocalization();
   const raw = useValue(routesData$);
@@ -143,14 +232,24 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
   useEffect(() => { if (!raw || raw === "{}") refreshRoutes(); }, []);
 
   const types = useMemo(() => TYPE_ORDER.filter(t => model && model.lines.some((l: any) => l.type === t)) as string[], [model]);
-  const [type, setType] = useState<string>("bus");
-  const curType = types.indexOf(type) >= 0 ? type : (types.indexOf("bus") >= 0 ? "bus" : types[0] || "bus");
-  const lines: any[] = useMemo(() => model ? model.lines.filter((l: any) => l.type === curType) : [], [model, curType]);
+  // İlk açılışta bütün hatlar birlikte (Tümü); bir türe tıklanınca yalnızca o tür
+  const [type, setType] = useState<string>("all");
+  const curType = type === "all" || types.indexOf(type) >= 0 ? type : "all";
+  const lines: any[] = useMemo(() => {
+    if (!model) return [];
+    if (curType !== "all") return model.lines.filter((l: any) => l.type === curType);
+    const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t as any); return i < 0 ? 99 : i; };
+    return model.lines.slice().sort((a: any, b: any) => rank(a.type) - rank(b.type));
+  }, [model, curType]);
 
   const [selId, setSelId] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const sel = useMemo(() => lines.find(l => l.id === selId) || null, [lines, selId]);
   const world = useValue(worldView$);
+  // Sekme açılınca hatlar şehirde hemen görünsün (Better Transit View gibi); düğmeyle kapatılabilir
+  useEffect(() => { if (!world) setWorldView(true); }, []);
+  const optRaw = useValue(options$);
+  const city: number = useMemo(() => { try { const o = JSON.parse(optRaw || "{}"); return typeof o.city === "number" ? o.city : 0; } catch (e) { return 0; } }, [optRaw]);
   // Şehirdeki çizim aynı türü gösterir; üstüne gelinen ya da seçilen rota öne çıkar
   const focus = sel ? sel.id : hover || "";
   useEffect(() => { setWorldSelection(curType, focus); }, [curType, focus]);
@@ -190,7 +289,15 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
           <Seg items={[[0, tr("SortNum", "No.")], [1, tr("SortWait", "Waiting")], [2, tr("SortVeh", "Vehicles")]]}
             value={sort === "num" ? 0 : sort === "wait" ? 1 : 2} onPick={v => setSort(v === 0 ? "num" : v === 1 ? "wait" : "veh")} />
         </div>
+        <div style={{ display: "flex", alignItems: "center", marginTop: "6rem" }}>
+          <span style={{ fontSize: "11rem", color: C.muted, marginRight: "8rem" }}>{tr("CityBg", "City")}</span>
+          <Seg items={[[0, tr("CityLight", "Light")], [1, tr("CityDark", "Dark")], [2, tr("CityNormal", "Normal")]]} value={city} onPick={v => setOption("city", v)} />
+        </div>
         <div style={S.chips}>
+          {types.length > 1 ? (
+            <div style={{ ...S.typeChip, background: curType === "all" ? C.ink : "transparent", color: curType === "all" ? "#16191f" : C.ink }}
+              onClick={() => { setType("all"); setSelId(null); }}>{`${typeName("all")} ${model.lines.length}`}</div>
+          ) : null}
           {types.map(t => {
             const on = t === curType, n = model.lines.filter((l: any) => l.type === t).length;
             return <div key={t} style={{ ...S.typeChip, background: on ? C.ink : "transparent", color: on ? "#16191f" : C.ink }}
@@ -202,7 +309,9 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
       <div style={S.scroll}>
         {!model ? <div style={S.hint}>{failed ? tr("Error", "Transport+ ran into a problem.") : tr("Loading", "Reading the city…")}</div> : null}
         {model && !lines.length ? <div style={S.hint}>{tr("NoRoutes", "No routes of this type yet. Build a line and press Refresh.")}</div> : null}
-        {sorted.map(({ l, wait }) => (
+        {sorted.map(({ l, wait }, i) => [
+          curType === "all" && sort === "num" && (i === 0 || sorted[i - 1].l.type !== l.type)
+            ? <div key={"h" + l.type} style={{ fontSize: "11rem", color: C.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "1rem", padding: "8rem 6rem 2rem" }}>{typeName(l.type)}</div> : null,
           <div key={l.id} style={{ ...S.row, opacity: l.active ? 1 : 0.5, background: hover === l.id ? C.hover : "transparent" }}
             onMouseEnter={() => setHover(l.id)} onMouseLeave={() => setHover(null)} onClick={() => { setHover(null); setSelId(l.id); }}>
             <div style={{ ...S.chip, background: l.color, color: chipText(l.color) }}>{l.code || "•"}</div>
@@ -215,7 +324,7 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
             </div>
             <span style={{ ...S.meta, color: wait > 40 ? C.warn : C.muted }}>{`${wait} ${tr("Waiting", "waiting")}`}</span>
           </div>
-        ))}
+        ])}
       </div>
     </div>
   );
@@ -287,6 +396,10 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
             </div>
           </div>
         ) : null}
+
+        {d ? <Dispatch tr={tr} d={d} headwayMin={v ? v.interval * GAME_MIN_PER_SEC : 10} /> : null}
+        {d ? <LineStrip tr={tr} color={sel.color} stops={stops} vehs={vehs} /> : null}
+        {d ? <SectionLoad tr={tr} color={sel.color} stops={stops} /> : null}
 
         {d ? (
           <div style={S.section}>

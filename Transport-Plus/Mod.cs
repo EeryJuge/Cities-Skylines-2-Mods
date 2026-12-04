@@ -54,6 +54,7 @@ namespace TransportPlus
             Step("taxi fares", () => updateSystem.UpdateAfter<TaxiFareSystem, Game.Simulation.TaxiAISystem>(SystemUpdatePhase.GameSimulation));
             // Aktarma indirimi: araçlardaki yolcuları arada bir tarar, süre içinde hat değiştirene bileti kısmen geri verir
             Step("transfer discount", () => updateSystem.UpdateAt<TransferDiscountSystem>(SystemUpdatePhase.GameSimulation));
+            Step("departure control", () => updateSystem.UpdateAt<DepartureControlSystem>(SystemUpdatePhase.GameSimulation));
 
             log.Info(s_Failed == 0 ? "OnLoad finished" : $"OnLoad finished with {s_Failed} failed step(s); see the errors above");
         }

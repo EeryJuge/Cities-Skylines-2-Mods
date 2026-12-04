@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, CSSProperties, MouseEvent, WheelEvent } from "react";
 import { useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { mapData$, refreshMap, jumpTo, lastSaved$, saveImage, openFolder, options$, setOption, refreshRoutes, setWorldView, setTransfer } from "./bindings";
+import { mapData$, refreshMap, jumpTo, lastSaved$, saveImage, openFolder, options$, setOption, refreshRoutes, setWorldView, setTransfer, buildTunnel } from "./bindings";
 import { useOpen } from "./useOpen";
 import { TransitMap, TYPE_ORDER, LineType, LabelLevel, chipText, THEMES, themeByN } from "./transitMap";
 import { RoutesTab } from "./RoutesTab";
@@ -12,7 +12,7 @@ import { ICON } from "./TransportButton";
 import { parseMarkup, drawElements } from "./canvasSvg";
 
 type VB = { x: number; y: number; w: number; h: number };
-const TYPE_EN: Record<string, string> = { subway: "Metro", train: "Train", tram: "Tram", ship: "Ferry", bus: "Bus" };
+const TYPE_EN: Record<string, string> = { subway: "Metro", train: "Train", tram: "Tram", cablecar: "Cable car", ship: "Ferry", bus: "Bus", all: "All" };
 
 export const MapWindow = () => {
   const [open, setOpen] = useOpen();
@@ -372,7 +372,7 @@ const MapWindowInner = () => {
         {sInfo.lines.concat(sInfo.ships).map((l: any) => <div key={l.id} style={{ display: "flex", alignItems: "center", marginBottom: "5rem", fontSize: "13rem" }}>{chip(l)}<span>{l.name}</span></div>)}
         {(sInfo.xfer || []).map((x: any) => (
           <div key={"x" + x.other.id} style={{ marginTop: "8rem" }}>
-            <div style={S.eyebrow}>{`${tr("TransferTo", "Transfer")} · ${Math.round(x.m)} m ${tr("Walk", "walk")}` + (x.user ? ` · ${tr("XferManual", "added by you")}` : "")}</div>
+            <div style={S.eyebrow}>{`${tr("TransferTo", "Transfer")} · ` + (x.walk ? `${x.tun ? tr("ViaTunnel", "tunnel") + " · " : ""}${Math.round(x.wl)} m ${tr("Walk", "walk")}` : `${Math.round(x.m)} m ${tr("Walk", "walk")}`) + (x.user ? ` · ${tr("XferManual", "added by you")}` : "")}</div>
             <div style={{ display: "flex", alignItems: "center", marginTop: "4rem", fontSize: "13rem" }}>
               {x.other.lines.concat(x.other.ships).map((l: any) => <div key={l.id}>{chip(l)}</div>)}
               <span style={{ flex: 1 }}>{x.other.s.name}</span>
@@ -380,6 +380,25 @@ const MapWindowInner = () => {
             </div>
           </div>
         ))}
+        {(sInfo.xfer || []).some((x: any) => !x.walk) && sInfo.lines.some((l: any) => l.type === "subway" || l.type === "train") ? (
+          <div style={{ marginTop: "6rem", fontSize: "11rem", color: "#9aa3b0", lineHeight: 1.35 }}>
+            {tr("NoTunnelHint", "No walkway found between these stations; passengers walk along the streets. Draw a tunnel to link them underground.")}
+            <div style={{ ...S.btn, marginLeft: 0, marginTop: "4rem", display: "inline-block" }} onClick={() => buildTunnel(s0.wx, s0.wz, s0.dep || 0)}>{tr("DrawTunnel", "Draw tunnel")}</div>
+          </div>
+        ) : null}
+        {s0.ex && s0.ex.length ? (
+          <div style={{ marginTop: "8rem" }}>
+            <div style={S.eyebrow}>{`${tr("Exits", "Exits")} · ${s0.ex.length}` + (s0.dep < -1 ? ` · ${tr("Depth", "depth")} ${-s0.dep} m` : "")}</div>
+            {s0.ex.map((e: any) => (
+              <div key={e.n} style={{ display: "flex", alignItems: "center", marginTop: "4rem", fontSize: "12rem", cursor: "pointer" }} onClick={() => jumpTo(e.x, s0.wy, e.z)}>
+                <div style={{ width: "18rem", height: "18rem", borderRadius: "3rem", background: e.ok ? "#e9ecf1" : "#5b6372", color: "#16191f", fontWeight: 700, fontSize: "11rem", display: "flex", alignItems: "center", justifyContent: "center", marginRight: "8rem", flexShrink: 0 }}>{e.n}</div>
+                <span style={{ flex: 1 }}>{e.n === "A" ? tr("ExitMain", "Station building") : e.ok ? `${tr("ExitEntrance", "Entrance")} · ${Math.round(e.m)} m ${tr("Walk", "walk")}` : `${tr("ExitEntrance", "Entrance")} · ${tr("ExitNotLinked", "not linked by a walkway")}`}</span>
+              </div>
+            ))}
+            <div style={{ ...S.btn, marginLeft: 0, marginTop: "6rem", display: "inline-block" }} onClick={() => buildTunnel(s0.wx, s0.wz, s0.dep || 0)}>{tr("DrawTunnel", "Draw tunnel")}</div>
+            <div style={{ fontSize: "11rem", color: "#9aa3b0", marginTop: "4rem", lineHeight: 1.35 }}>{tr("ExitHint", "Place a Subway Entrance building and link it to the station with the tunnel. Exits and walkways show on the geographic map and in the city.")}</div>
+          </div>
+        ) : null}
         {s0.k ? <TransferPicker map={map} st={sInfo} tr={tr} chip={chip} /> : null}
         <div style={{ ...S.btn, marginLeft: 0, marginTop: "8rem", display: "inline-block" }} onClick={() => jumpTo(s0.wx, s0.wy, s0.wz)}>{tr("ShowInCity", "Show in city")}</div>
       </div>
