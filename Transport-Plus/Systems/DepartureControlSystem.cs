@@ -47,7 +47,7 @@ namespace TransportPlus.Systems
         {
             public Entity Line, Waypoint;
             public uint Arrived;
-            public bool Timing, Origin, Held, Late, Counted;
+            public bool Timing, Origin, Held, Late;
             public uint Slot;
         }
 

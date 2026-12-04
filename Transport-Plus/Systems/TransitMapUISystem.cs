@@ -547,7 +547,7 @@ namespace TransportPlus.Systems
             {
                 var net = World.GetOrCreateSystemManaged<NetToolSystem>();
                 var tools = World.GetOrCreateSystemManaged<ToolSystem>();
-                if (tools.activeTool == net) net.elevation = m_TunnelDepth;
+                if ((object)tools.activeTool == net) net.elevation = m_TunnelDepth;
             }
             catch (Exception e) { Mod.log.Warn(e, "Tunnel depth could not be set"); }
         }

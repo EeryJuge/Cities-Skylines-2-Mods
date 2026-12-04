@@ -882,10 +882,12 @@ namespace TransportPlus.Systems
         {
             try
             {
-                if (em.HasComponent<Game.Routes.VehicleModel>(line))
+                // Hattın seçili araç modelleri (oyunda bir tampon: birden çok model seçilebilir)
+                if (em.HasBuffer<Game.Routes.VehicleModel>(line))
                 {
-                    Game.Routes.VehicleModel vm = em.GetComponentData<Game.Routes.VehicleModel>(line);
-                    if (CablePrefab(em, vm.m_PrimaryPrefab)) return true;
+                    DynamicBuffer<Game.Routes.VehicleModel> vm = em.GetBuffer<Game.Routes.VehicleModel>(line, true);
+                    for (int i = 0; i < vm.Length; i++)
+                        if (CablePrefab(em, vm[i].m_PrimaryPrefab)) return true;
                 }
                 if (em.HasBuffer<RouteVehicle>(line))
                 {
