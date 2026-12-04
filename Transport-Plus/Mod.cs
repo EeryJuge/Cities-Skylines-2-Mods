@@ -12,7 +12,7 @@ namespace TransportPlus
         public static readonly ILog log = LogManager.GetLogger($"{nameof(TransportPlus)}.{nameof(Mod)}").SetShowsErrorsInUI(false);
         public static Setting Settings { get; private set; }
 
-        public const string Version = "0.4";
+        public const string Version = "0.5";
 
         /// <summary>
         /// Her adım ayrı korunur: çok modlu kurulumlarda bir adım hata verirse (0.3'te bildirilen "menü açılmıyor" sorunu)
@@ -52,6 +52,8 @@ namespace TransportPlus
             // Otobüslerin LED hat tabelaları: oyunun araç konumlarını ara değerlediği sistemden hemen sonra
             Step("LED signs", () => updateSystem.UpdateAfter<DestinationSignSystem, Game.Rendering.ObjectInterpolateSystem>(SystemUpdatePhase.Rendering));
             Step("taxi fares", () => updateSystem.UpdateAfter<TaxiFareSystem, Game.Simulation.TaxiAISystem>(SystemUpdatePhase.GameSimulation));
+            // Aktarma indirimi: araçlardaki yolcuları arada bir tarar, süre içinde hat değiştirene bileti kısmen geri verir
+            Step("transfer discount", () => updateSystem.UpdateAt<TransferDiscountSystem>(SystemUpdatePhase.GameSimulation));
 
             log.Info(s_Failed == 0 ? "OnLoad finished" : $"OnLoad finished with {s_Failed} failed step(s); see the errors above");
         }

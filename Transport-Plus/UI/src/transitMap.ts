@@ -6,19 +6,17 @@
  * <style>, clipPath, <use> ve paint-order kullanılmaz: tüm renkler doğrudan öznitelik olarak yazılır.
  */
 
+import { octiLayout } from "./octiLayout";
+import { offsetCorridors } from "./geoRoutes";
+import { THEMES, themeById, Theme, Palette } from "./themes";
+export type { Palette, Theme } from "./themes";
+export { THEMES, themeById, themeByN } from "./themes";
+
 export type LineType = "subway" | "train" | "tram" | "ship" | "bus";
-export interface Palette { land: string; water: string; waterInk: string; ink: string; muted: string; grid: string; frame: string; }
+export const DARK: Palette = themeById("game").pal;
+export const LIGHT: Palette = themeById("istanbul").pal;
 
-export const DARK: Palette = {
-  land: "#16191f", water: "#13283c", waterInk: "#7fb0de", ink: "#e9ecf1",
-  muted: "#9aa3b0", grid: "#1e232b", frame: "#3a424e"
-};
-// Kaydedilen resim için açık tema (istasyonlardaki basılı haritalar gibi)
-export const LIGHT: Palette = {
-  land: "#ffffff", water: "#d3e7f7", waterInk: "#4a86bd", ink: "#1c2027",
-  muted: "#677080", grid: "#e8edf3", frame: "#b9c3cf"
-};
-
+// rank: yan yana hatların sırası (kalın tren dışta). Kalınlıklar temadan gelir.
 export const TYPES = {
   train:  { w: 7.5, rank: 0 },
   subway: { w: 6.5, rank: 1 },
@@ -32,7 +30,8 @@ export type LabelLevel = 0 | 1 | 2;
 const MAX_NAME = 26;
 const shortName = (n: string) => n.length > MAX_NAME ? n.slice(0, MAX_NAME - 1).trimEnd() + "…" : n;
 
-const SC = 0.12, CELL = 120, GAP = 1.4, BR = 10;
+const SC = 0.12, CELL = 120, BR = 10;
+const ekey = (a, b) => a < b ? a + "\u0001" + b : b + "\u0001" + a;
 const FONT = "Overpass, sans-serif";
 const hyp = Math.hypot;
 const f1 = p => p[0].toFixed(1) + "," + p[1].toFixed(1);
@@ -61,7 +60,16 @@ export class TransitMap {
   M: any = null; G: any = null; FULL: any = null;
   anchor = 0.06; eq = 0.5;
   hidden = new Set<string>();
-  palette: Palette = DARK;
+  theme: Theme = THEMES[0];
+  palette: Palette = THEMES[0].pal;
+
+  /** Tema değişince kalınlıklar ve coğrafi şeritler yeniden hesaplanır (yerleşim değişmez). */
+  setTheme(t: Theme) {
+    this.theme = t; this.palette = t.pal;
+    if (!this.M) return;
+    for (const l of this.M.lines) l.w = t.w[l.type] || 3;
+    this.prepGeo();
+  }
 
   /* ---------------------------------------------------------------- veri */
   load(d) {
@@ -71,23 +79,39 @@ export class TransitMap {
       if (!s || s.id == null) continue;
       const x = +s.x, z = +s.z;
       if (!isFinite(x) || !isFinite(z)) continue;
-      S.set(String(s.id), { id: String(s.id), name: String(s.name ?? s.id), out: !!s.out, wx: x, wy: +s.y || 0, wz: z, gx: x * SC, gy: -z * SC, sx: x * SC, sy: -z * SC });
+      S.set(String(s.id), { id: String(s.id), k: String(s.k ?? ""), name: String(s.name ?? s.id), out: !!s.out, wx: x, wy: +s.y || 0, wz: z, gx: x * SC, gy: -z * SC, sx: x * SC, sy: -z * SC });
     }
     pullInOutside(S);
     const lines = [], taken = new Set();
     d.lines.forEach((l, i) => {
       const T = TYPES[l && l.type];
       if (!T) return;
-      let stops = (l.stops || []).map(String).filter(id => S.has(id));
+      const raw = (l.stops || []).map(String);
+      let stops = raw.filter(id => S.has(id));
       if (l.loop && stops.length > 2 && stops[0] !== stops[stops.length - 1]) stops.push(stops[0]);
+      const before = stops.length;
       stops = stops.filter((id, k, a) => k === 0 || a[k - 1] !== id);
       if (stops.length < 2) return;
+      // Gerçek güzergâh: durak arası çoklu çizgiler [x,z,x,z,...]. Yalnızca durak listesi olduğu gibi kaldıysa kullanılır.
+      let legs = null;
+      if (Array.isArray(l.geo) && raw.every(id => S.has(id)) && before === stops.length && l.geo.length === stops.length - 1) {
+        legs = l.geo.map((g, k) => {
+          const a = S.get(stops[k]), b = S.get(stops[k + 1]);
+          const pts = [];
+          if (Array.isArray(g)) for (let j = 0; j + 1 < g.length; j += 2) { const x = +g[j], z = +g[j + 1]; if (isFinite(x) && isFinite(z)) pts.push([x * SC, -z * SC]); }
+          if (pts.length < 2) return [[a.gx, a.gy], [b.gx, b.gy]];
+          // şehir dışı bağlantılar haritaya çekildiği için o uçtaki güzergâh da çekilen noktaya bağlanır
+          if (a.out) pts[0] = [a.gx, a.gy];
+          if (b.out) pts[pts.length - 1] = [b.gx, b.gy];
+          return pts;
+        });
+      }
       const color = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(l.color || "") ? l.color : "#888888";
       // code: rozette yazan ad (iki hatta aynı olabilir). id: benzersiz anahtar.
       const code = String(l.id);
       let id = code; for (let k = 2; taken.has(id); k++) id = code + "#" + k;
       taken.add(id);
-      lines.push({ id, code, type: l.type, name: l.name || `${S.get(stops[0]).name} – ${S.get(stops[stops.length - 1]).name}`, color, stops, w: T.w, rank: T.rank, order: i });
+      lines.push({ id, code, type: l.type, name: l.name || `${S.get(stops[0]).name} – ${S.get(stops[stops.length - 1]).name}`, color, stops, legs, w: this.theme.w[l.type] || T.w, rank: T.rank, order: i });
     });
     const used = new Set(); lines.forEach(l => l.stops.forEach(id => used.add(id)));
     for (const id of Array.from(S.keys())) if (!used.has(id)) S.delete(id);
@@ -100,8 +124,9 @@ export class TransitMap {
     const water = wsrc.map(w => densify(w.p.map(([x, z]) => [x * SC, -z * SC]), 28));
     const labels = (d.labels || []).filter(l => l && l.text).map(l => ({ text: String(l.text), gx: l.x * SC, gy: -l.z * SC, rot: +l.rot || 0 }));
     // Aktarma: farklı hatlardaki yakın iki istasyon (ör. tren istasyonu + yanındaki metro)
-    const transfers = (d.transfers || []).map(t => ({ a: String(t.a), b: String(t.b), m: +t.m || 0 }))
+    const transfers = (d.transfers || []).map(t => ({ a: String(t.a), b: String(t.b), m: +t.m || 0, user: !!t.u }))
       .filter(t => t.a !== t.b && S.has(t.a) && S.has(t.b));
+    try { passThrough(S, lines); } catch (e) { console.log("[Transport+] pass-through detection failed: " + e); for (const l of lines) { l.path = l.stops; l.pathStop = l.stops.map(() => true); } }
     this.M = { city: String(d.city || ""), S, lines, water, waterD, waterS: water, labels, transfers, diag: d.diag || null };
     this.layout();
   }
@@ -114,25 +139,34 @@ export class TransitMap {
     const px = Float64Array.from(gx), py = Float64Array.from(gy);
     const rail = new Array(n).fill(false), seen = new Set(), E = [];
     // Yalnızca görünen türler yerleşime girer: gizli otobüs hatları ne haritayı büyütür ne de yerleşimi yavaşlatır
-    const used = new Array(n).fill(false);
+    const used = new Array(n).fill(false), onLine = new Array(n).fill(false);
     for (const l of M.lines) {
       if (this.hidden.has(l.type)) continue;
       for (const id of l.stops) used[ix.get(id)] = true;
-      if (l.type === "ship") continue;
-      for (let k = 0; k < l.stops.length - 1; k++) {
-        const u = ix.get(l.stops[k]), v = ix.get(l.stops[k + 1]);
+      if (l.type !== "ship") for (const id of l.path) onLine[ix.get(id)] = true;
+    }
+    // Aktarma çiftleri (yürüme mesafesindeki iki istasyon) şematikte tek bir aktarma istasyonu olarak çizilir:
+    // yerleşimde tek düğümdür, sonra ikisi de aynı yere oturur.
+    const R = new Int32Array(n); for (let i = 0; i < n; i++) R[i] = i;
+    const find = i => { while (R[i] !== i) { R[i] = R[R[i]]; i = R[i]; } return i; };
+    for (const t of M.transfers || []) {
+      const u = ix.get(t.a), v = ix.get(t.b);
+      if (u == null || v == null || !onLine[u] || !onLine[v]) continue;
+      const a = find(u), b = find(v); if (a !== b) R[Math.max(a, b)] = Math.min(a, b);
+    }
+    for (let i = 0; i < n; i++) R[i] = find(i);
+    M.rep = new Map(); ids.forEach((id, i) => { if (R[i] !== i) M.rep.set(id, ids[R[i]]); });
+    for (const l of M.lines) {
+      if (this.hidden.has(l.type) || l.type === "ship") continue;
+      for (let k = 0; k < l.path.length - 1; k++) {
+        const u = R[ix.get(l.path[k])], v = R[ix.get(l.path[k + 1])];
+        if (u === v) continue;
         rail[u] = rail[v] = true;
         const key = u < v ? u + "_" + v : v + "_" + u;
         if (!seen.has(key)) { seen.add(key); E.push([u, v]); }
       }
     }
-    // Aktarma çiftleri yerleşimde birbirine yakın tutulur, birbirini itmez
     const TR = [], trKey = new Set();
-    for (const t of M.transfers || []) {
-      const u = ix.get(t.a), v = ix.get(t.b);
-      if (u == null || v == null || !rail[u] || !rail[v]) continue;
-      TR.push([u, v]); trKey.add(Math.min(u, v) * n + Math.max(u, v));
-    }
     const nb = Array.from({ length: n }, () => new Set());
     for (const [u, v] of E) { nb[u].add(v); nb[v].add(u); }
     const glen = E.map(([u, v]) => hyp(gx[v] - gx[u], gy[v] - gy[u]));
@@ -140,8 +174,9 @@ export class TransitMap {
     const L = lens.length ? lens[lens.length >> 1] : 60;
     // Hedef uzunluk coğrafi uzunluğa yakın kalır: çok kısa aralıklar okunabilir olacak kadar uzar, çok uzunlar biraz kısalır.
     // (0.2'ye kadar her aralık ortancaya çekiliyordu; kısa tramvay hatları şişip başka hatların öbür yanına kayıyordu.)
-    const Lmin = Math.max(L * 0.4, 18), Lmax = Math.max(L * 1.8, Lmin * 2);
-    const tlen = glen.map(g => g < Lmin ? g + (Lmin - g) * this.eq * 1.6 : g > Lmax ? Lmax + (g - Lmax) * 0.4 : g);
+    // Şematik haritalardaki gibi aralıklar birbirine yaklaştırılır: sık durakları olan merkez açılır, uzun banliyö aralıkları kısalır.
+    const Lmin = Math.max(L * 0.8, 18), Lmax = Math.max(L * 1.5, Lmin * 1.5);
+    const tlen = glen.map(g => g < Lmin ? g + (Lmin - g) * 0.85 : g > Lmax ? Lmax + (g - Lmax) * 0.3 : g);
     const deg2 = []; nb.forEach((s, i) => { if (s.size === 2) { const [a, b] = Array.from(s); deg2.push([i, a, b]); } });
 
     // Kesişme koruması: coğrafyada kesişmeyen iki hat parçası şematikte de kesişemez.
@@ -218,12 +253,19 @@ export class TransitMap {
         if (d > Lt) { const k = (d - Lt) / d * 0.2; fx[u] += dx * k; fy[u] += dy * k; fx[v] -= dx * k; fy[v] -= dy * k; }
       }
       for (let i = 0; i < n; i++) if (rail[i]) { fx[i] += (gx[i] - px[i]) * anc; fy[i] += (gy[i] - py[i]) * anc; }
+      // birbirine Dmin'den yakın duraklar itişir (ızgarayla: yalnızca komşu hücrelere bakılır)
+      const rep = new Map<number, number[]>();
+      for (let i = 0; i < n; i++) if (rail[i]) { const key = Math.floor(px[i] / Dmin) * 92821 + Math.floor(py[i] / Dmin); let c = rep.get(key); if (!c) rep.set(key, c = []); c.push(i); }
       for (let i = 0; i < n; i++) {
         if (!rail[i]) continue;
-        for (let j = i + 1; j < n; j++) {
-          if (!rail[j]) continue;
-          const dx = px[j] - px[i], dy = py[j] - py[i], d = hyp(dx, dy);
-          if (d < Dmin && !trKey.has(i * n + j)) { const k = (Dmin - d) / (d || 1) * 0.25; fx[i] -= dx * k; fy[i] -= dy * k; fx[j] += dx * k; fy[j] += dy * k; }
+        const ci = Math.floor(px[i] / Dmin), cj = Math.floor(py[i] / Dmin);
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+          const c = rep.get((ci + a) * 92821 + cj + b); if (!c) continue;
+          for (const j of c) {
+            if (j <= i) continue;
+            const dx = px[j] - px[i], dy = py[j] - py[i], d = hyp(dx, dy);
+            if (d < Dmin && !trKey.has(i * n + j)) { const k = (Dmin - d) / (d || 1) * 0.25; fx[i] -= dx * k; fy[i] -= dy * k; fx[j] += dx * k; fy[j] += dy * k; }
+          }
         }
       }
       // Düğümler tek tek taşınır; yeni bir kesişme yaratacak adım önce yarıya iner, yine olmazsa atlanır
@@ -242,6 +284,19 @@ export class TransitMap {
       // Yerleşim oturduysa erken bitir (en büyük adım ortanca aralığın binde birinden küçük)
       if (it > IT * 0.4) { calm = pad - 1 < L * 0.001 ? calm + 1 : 0; if (calm > 15) break; }
     }
+    // Düzenli çizim: zincirler 45°'lik doğrulara, duraklar eşit aralığa (octiLayout.ts)
+    M.routes = new Map();
+    try {
+      const ends = new Set<number>(), eUse = new Map<string, number>();
+      for (const l of M.lines) {
+        if (this.hidden.has(l.type) || l.type === "ship") continue;
+        if (l.stops[0] !== l.stops[l.stops.length - 1]) { ends.add(R[ix.get(l.stops[0])]); ends.add(R[ix.get(l.stops[l.stops.length - 1])]); }
+        for (let k = 0; k < l.path.length - 1; k++) { const u = R[ix.get(l.path[k])], v = R[ix.get(l.path[k + 1])], key = u < v ? u + "_" + v : v + "_" + u; eUse.set(key, (eUse.get(key) || 0) + 1); }
+      }
+      const edgeLines = E.map(([u, v]) => eUse.get(u < v ? u + "_" + v : v + "_" + u) || 1);
+      const res = octiLayout(n, px, py, E, rail, ends, L, edgeLines);
+      if (res) res.routes.forEach((pts, e) => M.routes.set(ekey(ids[E[e][0]], ids[E[e][1]]), { a: ids[E[e][0]], pts }));
+    } catch (e) { console.log("[Transport+] schematic tidy-up failed, using the plain layout: " + e); M.routes = new Map(); }
     const disp = (x, y) => {
       let sw = 0, sx = 0, sy = 0;
       for (let i = 0; i < n; i++) {
@@ -251,13 +306,16 @@ export class TransitMap {
       }
       return sw ? [sx / sw, sy / sw] : [0, 0];
     };
-    for (let i = 0; i < n; i++) if (!rail[i]) { const [dx, dy] = disp(gx[i], gy[i]); px[i] = gx[i] + dx; py[i] = gy[i] + dy; }
+    for (let i = 0; i < n; i++) if (!rail[i] && R[i] === i) { const [dx, dy] = disp(gx[i], gy[i]); px[i] = gx[i] + dx; py[i] = gy[i] + dy; }
+    for (let i = 0; i < n; i++) if (R[i] !== i) { px[i] = px[R[i]]; py[i] = py[R[i]]; }
     ids.forEach((id, i) => { const s = M.S.get(id); s.sx = px[i]; s.sy = py[i]; });
     M.waterS = M.water.map(poly => poly.map(([x, y]) => { const [dx, dy] = disp(x, y); return [x + dx, y + dy]; }));
     M.labels.forEach(l => { const [dx, dy] = disp(l.gx, l.gy); l.sx = l.gx + dx; l.sy = l.gy + dy; });
+    this.prepGeo();
 
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     ids.forEach((id, i) => { if (!used[i]) return; const s = M.S.get(id); for (const [x, y] of [[s.gx, s.gy], [s.sx, s.sy]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+    if (M.geo) M.geo.forEach(g => g.pts.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }));
     if (x0 === Infinity) { x0 = y0 = -100; x1 = y1 = 100; }
     x0 -= 90; x1 += 140; y0 -= 60; y1 += 60;
     const cols = Math.max(3, Math.ceil((x1 - x0) / CELL)), rows = Math.max(3, Math.ceil((y1 - y0) / CELL));
@@ -266,54 +324,100 @@ export class TransitMap {
     this.FULL = { x: M.frame.x - 36, y: M.frame.y - 66, w: M.frame.w + 72, h: M.frame.h + 104 };
   }
 
+  /** Coğrafi görünüm: gerçek güzergâhlar, aynı yolu paylaşan hatlar yan yana (geoRoutes.ts). */
+  prepGeo() {
+    const M = this.M; if (!M) return;
+    M.geo = null;
+    const vis = M.lines.filter(l => !this.hidden.has(l.type) && l.type !== "ship");
+    if (!vis.some(l => l.legs)) return;
+    try {
+      const input = vis.map(l => {
+        const pts = [], stopIdx = [0];
+        for (let k = 0; k < l.stops.length - 1; k++) {
+          const a = M.S.get(l.stops[k]), b = M.S.get(l.stops[k + 1]);
+          const leg = l.legs ? l.legs[k] : [[a.gx, a.gy], [b.gx, b.gy]];
+          if (k === 0) pts.push(leg[0]);
+          for (let j = 1; j < leg.length; j++) pts.push(leg[j]);
+          stopIdx.push(pts.length - 1);
+        }
+        return { id: l.id, rank: l.rank, order: l.order, w: l.w, pts, stopIdx };
+      });
+      const out = offsetCorridors(input, this.theme.gap, 2.4);
+      M.geo = new Map();
+      input.forEach((x, i) => M.geo.set(x.id, out[i]));
+    } catch (e) { console.log("[Transport+] geographic routes failed, drawing straight lines: " + e); M.geo = null; }
+  }
+
   /* ---------------------------------------------------------------- geometri */
   geometry(t, final) {
     const M = this.M; if (!M) { this.G = null; return; }
-    const mode = final && t >= 1 ? "octi" : "straight";
+    const mode = final && t >= 1 ? "octi" : t <= 0 && M.geo ? "geo" : "straight";
+    const GAP = this.theme.gap;
     const P = new Map();
     M.S.forEach(s => P.set(s.id, [s.gx + (s.sx - s.gx) * t, s.gy + (s.sy - s.gy) * t]));
     const vis = M.lines.filter(l => !this.hidden.has(l.type));
     const rail = vis.filter(l => l.type !== "ship").sort((a, b) => a.rank - b.rank || a.order - b.order);
     const ships = vis.filter(l => l.type === "ship");
     const E = new Map();
-    const ekey = (a, b) => a < b ? a + "\u0001" + b : b + "\u0001" + a;
-    for (const l of rail) for (let k = 0; k < l.stops.length - 1; k++) {
-      const a = l.stops[k], b = l.stops[k + 1], key = ekey(a, b);
+    const RP = id => (M.rep && M.rep.get(id)) || id;
+    for (const l of rail) for (let k = 0; k < l.path.length - 1; k++) {
+      const a = l.path[k], b = l.path[k + 1], key = ekey(a, b);
       let e = E.get(key); if (!e) { e = { a: a < b ? a : b, b: a < b ? b : a, lines: [] }; E.set(key, e); }
       if (e.lines.indexOf(l) < 0) e.lines.push(l);
     }
     E.forEach(e => {
       e.lines.sort((x, y) => x.rank - y.rank || x.order - y.order);
       const tot = e.lines.reduce((s, l) => s + l.w, 0) + GAP * (e.lines.length - 1);
-      let c = -tot / 2; e.off = new Map();
+      let c = -tot / 2; e.off = new Map(); e.tot = tot;
       for (const l of e.lines) { e.off.set(l.id, c + l.w / 2); c += l.w + GAP; }
-      e.route = route(P.get(e.a), P.get(e.b), mode);
+      const r = mode === "octi" ? M.routes && M.routes.get(ekey(RP(e.a), RP(e.b))) : null;
+      e.route = r ? (r.a === RP(e.a) ? r.pts : r.pts.slice().reverse()) : route(P.get(e.a), P.get(e.b), mode === "octi" ? "octi" : "straight");
     });
     const LG = [], FG = [], segs = [], SP = new Map();
     const sp = id => { let o = SP.get(id); if (!o) { o = { pts: [], ships: [] }; SP.set(id, o); } return o; };
     for (const l of rail) {
-      const P0 = [], offs = [], sv = [];
-      for (let k = 0; k < l.stops.length - 1; k++) {
-        const a = l.stops[k], e = E.get(ekey(a, l.stops[k + 1]));
+      // Coğrafi: hazır kaydırılmış gerçek güzergâh
+      const gl = mode === "geo" && M.geo ? M.geo.get(l.id) : null;
+      if (gl) {
+        const out = gl.pts;
+        LG.push({ l, pts: out });
+        for (let i = 0; i < out.length - 1; i++) segs.push([out[i][0], out[i][1], out[i + 1][0], out[i + 1][1], l.w / 2]);
+        l.stops.forEach((id, k) => {
+          const vi = gl.stopIdx[k], p = out[vi];
+          const a = out[Math.max(vi - 1, 0)], b = out[Math.min(vi + 1, out.length - 1)];
+          const tx = b[0] - a[0], ty = b[1] - a[1], tl = hyp(tx, ty) || 1;
+          sp(id).pts.push({ x: p[0], y: p[1], tx: tx / tl, ty: ty / tl, l, k });
+        });
+        continue;
+      }
+      const P0 = [], offs = [], tots = [], sv = [];
+      for (let k = 0; k < l.path.length - 1; k++) {
+        const a = l.path[k], e = E.get(ekey(a, l.path[k + 1]));
         let r = e.route, o = e.off.get(l.id);
         if (e.a !== a) { r = r.slice().reverse(); o = -o; }
         if (k === 0) { P0.push(r[0]); sv.push(0); }
-        for (let j = 1; j < r.length; j++) { P0.push(r[j]); offs.push(o); }
+        for (let j = 1; j < r.length; j++) { P0.push(r[j]); offs.push(o); tots.push(e.tot); }
         sv.push(P0.length - 1);
       }
       const { out, vmap } = offsetLine(P0, offs);
       LG.push({ l, pts: out });
       for (let i = 0; i < out.length - 1; i++) segs.push([out[i][0], out[i][1], out[i + 1][0], out[i + 1][1], l.w / 2]);
-      l.stops.forEach((id, k) => {
-        const vi = sv[k], ps = vmap[vi].map(j => out[j]);
+      let sk = 0;
+      l.path.forEach((id, pk) => {
+        if (!l.pathStop[pk]) return;
+        const k = sk++;
+        const vi = sv[pk], ps = vmap[vi].map(j => out[j]);
         const p = [ps.reduce((s, q) => s + q[0], 0) / ps.length, ps.reduce((s, q) => s + q[1], 0) / ps.length];
         const a = P0[Math.max(vi - 1, 0)], b = P0[Math.min(vi + 1, P0.length - 1)];
         const tx = b[0] - a[0], ty = b[1] - a[1], tl = hyp(tx, ty) || 1;
-        sp(id).pts.push({ x: p[0], y: p[1], tx: tx / tl, ty: ty / tl, l, k });
+        // durak çentiği yan yana hatlardan oluşan demetin dış kenarından çıksın diye hattın demetteki yeri
+        const si = Math.min(vi, offs.length - 1);
+        sp(id).pts.push({ x: p[0], y: p[1], tx: tx / tl, ty: ty / tl, l, k, o: offs[si], tot: Math.max(tots[si], tots[Math.max(0, vi - 1)]) });
       });
     }
     for (const l of ships) {
-      const pts = l.stops.map(id => P.get(id));
+      let pts = l.stops.map(id => P.get(id));
+      if (mode === "geo" && l.legs) { pts = [l.legs[0][0]]; for (const g of l.legs) for (let j = 1; j < g.length; j++) pts.push(g[j]); }
       FG.push({ l, pts });
       for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 1.5]);
       l.stops.forEach(id => { const o = sp(id); if (o.ships.indexOf(l) < 0) o.ships.push(l); });
@@ -328,7 +432,7 @@ export class TransitMap {
         let best = -1;
         for (const a of o.pts) for (const b of o.pts) { const d = hyp(a.x - b.x, a.y - b.y); if (d > best) { best = d; p1 = a; p2 = b; } }
         cx = (p1.x + p2.x) / 2; cy = (p1.y + p2.y) / 2;
-        r = kind === "hub" ? best / 2 + 7 : lines[0].w / 2 + 5;
+        r = kind === "hub" ? best / 2 + this.theme.hubR : lines[0].w / 2 + 5;
       }
       const e = { s, id, kind, cx, cy, r, p1, p2, pts: o.pts, lines, ships: o.ships,
         tx: o.pts[0] ? o.pts[0].tx : 1, ty: o.pts[0] ? o.pts[0].ty : 0, side: 1, lab: null,
@@ -341,10 +445,31 @@ export class TransitMap {
     for (const t of M.transfers || []) {
       const A = STm.get(t.a), B = STm.get(t.b);
       if (!A || !B) continue;
+      (A.xfer = A.xfer || []).push({ other: B, m: t.m, user: t.user });
+      (B.xfer = B.xfer || []).push({ other: A, m: t.m, user: t.user });
+      if (hyp(A.cx - B.cx, A.cy - B.cy) < 1) continue; // şematikte tek istasyon olarak çizilir (aşağıda)
       XF.push({ A, B, m: t.m });
-      (A.xfer = A.xfer || []).push({ other: B, m: t.m });
-      (B.xfer = B.xfer || []).push({ other: A, m: t.m });
       segs.push([A.cx, A.cy, B.cx, B.cy, 3.5]);
+    }
+    // Aynı yere oturan aktarma çiftleri: tek aktarma simgesi, ad bir kez (farklıysa "A / B")
+    if (M.rep && M.rep.size) {
+      const groups = new Map();
+      for (const e of ST) { const r = M.rep.get(e.id) || e.id; let g = groups.get(r); if (!g) groups.set(r, g = []); g.push(e); }
+      groups.forEach(g => {
+        if (g.length < 2) return;
+        const main = g.slice().sort((a, b) => b.pts.length - a.pts.length)[0];
+        if (g.some(e => hyp(e.cx - main.cx, e.cy - main.cy) > 1)) return;
+        const pts = [].concat(...g.map(e => e.pts));
+        let best = -1, p1 = null, p2 = null;
+        for (const a of pts) for (const b of pts) { const d = hyp(a.x - b.x, a.y - b.y); if (d > best) { best = d; p1 = a; p2 = b; } }
+        if (!p1) return;
+        main.kind = "hub"; main.p1 = p1; main.p2 = p2; main.cx = (p1.x + p2.x) / 2; main.cy = (p1.y + p2.y) / 2;
+        main.r = best / 2 + this.theme.hubR;
+        main.ids = [].concat(...g.map(e => e.ids));
+        const names = Array.from(new Set(g.map(e => e.s.name)));
+        main.name = names.length > 1 && names.join(" / ").length <= 34 ? names.join(" / ") : main.s.name;
+        for (const e of g) if (e !== main) e.merged = main;
+      });
     }
     for (const e of ST) if (e.xfer && e.kind === "stop") e.r = Math.max(e.r, 9);
     this.G = { t, mode, LG, FG, ST, STm, segs, badges: [], final, XF };
@@ -378,12 +503,30 @@ export class TransitMap {
   }
 
   placeLabels() {
-    const { ST, segs, badges } = this.G, F = this.M.frame, placed = [];
+    const { ST, segs, badges } = this.G, F = this.M.frame, placed = [], T = this.theme;
+    // Aynı adı taşıyan yakın duraklar (caddenin iki ucu, aynı caddedeki tramvay durakları) bir kez yazılır
+    const named: { n: string; x: number; y: number }[] = [];
     const bBoxes = badges.map(b => ({ x: b.x - BR, y: b.y - BR, w: 2 * BR, h: 2 * BR }));
+    // çizgi parçaları ızgarası: ad kutusuyla çakışma yalnızca yakındaki parçalara bakılarak bulunur
+    const GC = 60, sgrid = new Map<number, any[]>();
+    for (const sg of segs) {
+      const m = sg[4] + 1;
+      for (let i = Math.floor((Math.min(sg[0], sg[2]) - m) / GC); i <= Math.floor((Math.max(sg[0], sg[2]) + m) / GC); i++)
+        for (let j = Math.floor((Math.min(sg[1], sg[3]) - m) / GC); j <= Math.floor((Math.max(sg[1], sg[3]) + m) / GC); j++) {
+          const key = i * 92821 + j; let c = sgrid.get(key); if (!c) sgrid.set(key, c = []); c.push(sg);
+        }
+    }
+    const segNear = box => {
+      const out = new Set<any>();
+      for (let i = Math.floor(box.x / GC); i <= Math.floor((box.x + box.w) / GC); i++)
+        for (let j = Math.floor(box.y / GC); j <= Math.floor((box.y + box.h) / GC); j++) { const c = sgrid.get(i * 92821 + j); if (c) for (const sg of c) out.add(sg); }
+      return out;
+    };
     const order = ST.slice().sort((a, b) => (+(b.kind === "hub")) - (+(a.kind === "hub")) || b.pts.length - a.pts.length);
     for (const s of order) {
-      const bold = s.kind === "hub", fs = 12;
-      const textW = tw(shortName(s.s.name), fs, bold ? 600 : 400), w = textW + (s.ships.length ? 17 : 0), h = fs * 1.12;
+      if (s.merged) { s.lab = null; continue; }
+      const bold = s.kind === "hub" || !!s.xfer, fs = T.fs, nm = shortName(s.name || s.s.name), text = T.upper ? nm.toUpperCase() : nm;
+      const textW = tw(text, fs, bold ? T.hubWt : T.wt), w = textW + (s.ships.length ? 17 : 0), h = fs * 1.12;
       let best = null;
       for (const [ux, uy, pref] of DIRS) {
         const d = s.r + 3, ax = s.cx + ux * d, ay = s.cy + uy * d;
@@ -392,13 +535,16 @@ export class TransitMap {
         for (const b of placed) if (overlap(box, b)) score += 1000;
         for (const b of bBoxes) if (overlap(box, b)) score += 400;
         for (const o of ST) if (o !== s && overlap(box, { x: o.cx - o.r, y: o.cy - o.r, w: 2 * o.r, h: 2 * o.r })) score += 300;
-        for (const sg of segs) { const m = sg[4] + 1; if (segRect(sg[0], sg[1], sg[2], sg[3], box.x - m, box.y - m, box.x + box.w + m, box.y + box.h + m)) score += 60; }
+        for (const sg of segNear(box)) { const m = sg[4] + 1; if (segRect(sg[0], sg[1], sg[2], sg[3], box.x - m, box.y - m, box.x + box.w + m, box.y + box.h + m)) score += 60; }
         if (box.x < F.x || box.y < F.y || box.x + box.w > F.x + F.w || box.y + box.h > F.y + F.h) score += 500;
-        if (!best || score < best.score) best = { x: box.x, y: box.y, w, h, score, ux, uy, fs, bold, textW };
+        if (!best || score < best.score) best = { x: box.x, y: box.y, w, h, score, ux, uy, fs, bold, textW, text };
       }
+      const nk = (s.name || s.s.name).toLowerCase();
+      best.dup = named.some(o => o.n === nk && hyp(o.x - s.cx, o.y - s.cy) < 90);
+      if (!best.dup) named.push({ n: nk, x: s.cx, y: s.cy });
       // Başka bir ada ya da istasyon simgesine binen ad "çakışıyor" sayılır: Otomatik kipte yazılmaz ve başkalarına yer açar
       best.clash = best.score >= 300;
-      if (!best.clash) placed.push(best);
+      if (!best.clash && !best.dup) placed.push(best);
       s.lab = best;
       s.side = (-s.ty * best.ux + s.tx * best.uy) < 0 ? -1 : 1;
     }
@@ -417,12 +563,10 @@ export class TransitMap {
    * labels: lejant başlığı ve tür adları, arayüzün dilinde.
    */
   /** Kaydedilecek resim. labelLevel / declutter ekrandaki "Adlar" seçimiyle aynı: Otomatik'te çakışan adlar yazılmaz. */
-  exportSVG(palette: Palette, labels: { lines: string; types: Record<string, string>; footer: string }, scale = 2, labelLevel: LabelLevel = 0, declutter = true) {
+  exportSVG(labels: { lines: string; types: Record<string, string>; footer: string }, scale = 2, labelLevel: LabelLevel = 0, declutter = true) {
     const M = this.M, G = this.G; if (!M || !G) return null;
-    const saved = this.palette; this.palette = palette;
     const body = this.markup(null, null, labelLevel, declutter, true);
-    this.palette = saved;
-    const C = palette, FULL = this.FULL, F = M.frame;
+    const C = this.palette, FULL = this.FULL, F = M.frame;
     const LW = 300, lx = FULL.x + FULL.w + 4, ly = F.y;
     const rows = [];
     let y = ly + 34;
@@ -461,7 +605,7 @@ export class TransitMap {
    * Seçili istasyon ve vurgulanan hattın durakları her durumda yazılır.
    */
   markup(focus: string | null, sel: string | null, labelLevel: LabelLevel = 0, declutter = false, busNames = true) {
-    const M = this.M, G = this.G, C = this.palette; if (!M || !G) return "";
+    const M = this.M, G = this.G, T = this.theme, C = this.palette; if (!M || !G) return "";
     const F = M.frame, t = G.t, out = [], FULL = this.FULL;
     const dim = ids => focus && ids.indexOf(focus) < 0 ? ' opacity="0.12"' : "";
     out.push(`<rect x="${FULL.x - 4000}" y="${FULL.y - 4000}" width="${FULL.w + 8000}" height="${FULL.h + 8000}" fill="${C.land}"/>`);
@@ -469,78 +613,98 @@ export class TransitMap {
       const ps = M.waterS[i], pts = poly.map((p, j) => [p[0] + (ps[j][0] - p[0]) * t, p[1] + (ps[j][1] - p[1]) * t]);
       out.push(`<path d="${closedSmooth(pts)}" fill="${M.waterD[i] % 2 ? C.land : C.water}"/>`);
     });
-    // çerçeve dışını kara rengiyle örterek suyu kırp (clipPath yerine)
+    // çerçeve dışını kara rengiyle örterek suyu kırp (clipPath yerine; evenodd dolgu her motorda desteklenmiyor)
     const big = 6000;
-    // dört dikdörtgen: evenodd dolgu her motorda desteklenmiyor
     out.push(`<rect x="${F.x - big}" y="${F.y - big}" width="${F.w + 2 * big}" height="${big}" fill="${C.land}"/>`
       + `<rect x="${F.x - big}" y="${F.y + F.h}" width="${F.w + 2 * big}" height="${big}" fill="${C.land}"/>`
       + `<rect x="${F.x - big}" y="${F.y}" width="${big}" height="${F.h}" fill="${C.land}"/>`
       + `<rect x="${F.x + F.w}" y="${F.y}" width="${big}" height="${F.h}" fill="${C.land}"/>`);
-    let gl = "";
-    for (let c = 1; c < F.cols; c++) gl += `M${F.x + c * CELL},${F.y}v${F.h}`;
-    for (let r = 1; r < F.rows; r++) gl += `M${F.x},${F.y + r * CELL}h${F.w}`;
-    out.push(`<path d="${gl}" fill="none" stroke="${C.grid}" stroke-width="1"/>`);
+    if (T.grid) {
+      let gl = "";
+      for (let c = 1; c < F.cols; c++) gl += `M${F.x + c * CELL},${F.y}v${F.h}`;
+      for (let r = 1; r < F.rows; r++) gl += `M${F.x},${F.y + r * CELL}h${F.w}`;
+      out.push(`<path d="${gl}" fill="none" stroke="${C.grid}" stroke-width="1"/>`);
+    }
     for (const l of M.labels) {
       const x = l.gx + (l.sx - l.gx) * t, y = l.gy + (l.sy - l.gy) * t;
       out.push(`<text text-anchor="middle" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${l.rot})" fill="${C.waterInk}" font-family="${FONT}" font-style="italic" font-size="17">${esc(l.text)}</text>`);
     }
-    out.push(`<rect x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}" fill="none" stroke="${C.frame}" stroke-width="1.2"/>`);
-    const gn = (x, y, s) => `<text x="${x}" y="${y}" text-anchor="middle" fill="${C.muted}" font-family="${FONT}" font-weight="600" font-size="11">${s}</text>`;
-    for (let c = 0; c < F.cols; c++) { const x = F.x + (c + .5) * CELL; out.push(gn(x, F.y - 8, c + 1) + gn(x, F.y + F.h + 17, c + 1)); }
-    for (let r = 0; r < F.rows; r++) { const y = F.y + (r + .5) * CELL + 4, ch = String.fromCharCode(65 + r); out.push(gn(F.x - 14, y, ch) + gn(F.x + F.w + 14, y, ch)); }
-    if (M.city) out.push(`<text x="${F.x}" y="${F.y - 30}" fill="${C.ink}" font-family="${FONT}" font-weight="700" font-size="24">${esc(M.city)}</text>`);
+    if (T.grid) {
+      out.push(`<rect x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}" fill="none" stroke="${C.frame}" stroke-width="1.2"/>`);
+      const gn = (x, y, s) => `<text x="${x}" y="${y}" text-anchor="middle" fill="${C.muted}" font-family="${FONT}" font-weight="600" font-size="11">${s}</text>`;
+      for (let c = 0; c < F.cols; c++) { const x = F.x + (c + .5) * CELL; out.push(gn(x, F.y - 8, c + 1) + gn(x, F.y + F.h + 17, c + 1)); }
+      for (let r = 0; r < F.rows; r++) { const y = F.y + (r + .5) * CELL + 4, ch = String.fromCharCode(65 + r); out.push(gn(F.x - 14, y, ch) + gn(F.x + F.w + 14, y, ch)); }
+    }
+    if (M.city) out.push(`<text x="${F.x}" y="${F.y - 30}" fill="${C.ink}" font-family="${FONT}" font-weight="700" font-size="24">${esc(T.upper ? M.city.toUpperCase() : M.city)}</text>`);
 
     for (const { l, pts } of G.FG)
-      out.push(`<path data-line="${esc(l.id)}" d="${smoothPath(pts)}" fill="none" stroke="${l.color}" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round"${dim([l.id])}/>`);
-    const rad = G.mode === "octi" ? 12 : (t === 0 ? 28 : 10);
-    for (const { l, pts } of G.LG) {
-      const d = rounded(pts, rad), o = dim([l.id]);
-      out.push(`<path d="${d}" fill="none" stroke="${C.land}" stroke-width="${(l.w + 2.6).toFixed(1)}" stroke-linejoin="round"${o}/>`);
+      out.push(`<path data-line="${esc(l.id)}" d="${G.mode === "geo" ? smoothPath(pts) : smoothPath(pts)}" fill="none" stroke="${l.color}" stroke-width="${l.w}" stroke-dasharray="6 4" stroke-linecap="round"${dim([l.id])}/>`);
+    const rad = G.mode === "octi" ? T.radius : G.mode === "geo" ? 2 : (t === 0 ? 28 : 10);
+    // önce tüm hatların kara rengindeki kenarı, sonra renkleri: yan yana hatlar arasında ince boşluk kalır
+    const paths = G.LG.map(({ l, pts }) => ({ l, d: rounded(pts, rad), o: dim([l.id]) }));
+    for (const { l, d, o } of paths) out.push(`<path d="${d}" fill="none" stroke="${C.land}" stroke-width="${(l.w + 2.6).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"${o}/>`);
+    for (const { l, d, o } of paths) {
       out.push(`<path data-line="${esc(l.id)}" d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w}" stroke-linejoin="round"${o}/>`);
+      if (T.railDash && l.type === "train") out.push(`<path d="${d}" fill="none" stroke="${C.land}" stroke-width="${(l.w * 0.34).toFixed(1)}" stroke-dasharray="5 5"${o}/>`);
     }
+    // ara duraklar
     for (const s of G.ST) {
       if (s.kind !== "stop" || s.xfer) continue;
       for (const p of s.pts) {
-        const nx = -p.ty * s.side, ny = p.tx * s.side, w = p.l.w;
-        out.push(`<line data-st="${esc(s.id)}" x1="${(p.x + nx * (w / 2 - 0.5)).toFixed(1)}" y1="${(p.y + ny * (w / 2 - 0.5)).toFixed(1)}" x2="${(p.x + nx * (w / 2 + 4.5)).toFixed(1)}" y2="${(p.y + ny * (w / 2 + 4.5)).toFixed(1)}" stroke="${p.l.color}" stroke-width="${p.l.type === "tram" ? 2.6 : 3}"${dim([p.l.id])}/>`);
+        const w = p.l.w, o = dim([p.l.id]);
+        if (T.stop === "tick") {
+          const nx = -p.ty * s.side, ny = p.tx * s.side;
+          const edge = p.tot !== undefined ? (s.side > 0 ? p.tot / 2 - p.o : p.tot / 2 + p.o) : w / 2;
+          out.push(`<line data-st="${esc(s.id)}" x1="${(p.x + nx * (edge - 0.5)).toFixed(1)}" y1="${(p.y + ny * (edge - 0.5)).toFixed(1)}" x2="${(p.x + nx * (edge + 4.5)).toFixed(1)}" y2="${(p.y + ny * (edge + 4.5)).toFixed(1)}" stroke="${p.l.color}" stroke-width="${p.l.type === "tram" ? 2.6 : 3}"${o}/>`);
+        } else if (T.stop === "dot") {
+          out.push(`<circle data-st="${esc(s.id)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(w * 0.62).toFixed(1)}" fill="${T.hubFill}" stroke="${p.l.color}" stroke-width="1.4"${o}/>`);
+        } else {
+          out.push(`<circle data-st="${esc(s.id)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(w * 0.42 + 0.4).toFixed(1)}" fill="${C.ink}"${o}/>`);
+        }
       }
     }
-    // aktarma bağlantısı: istasyon simgelerinin altında, ince beyaz geçit
+    // aktarma bağlantısı: istasyon simgelerinin altında ince geçit; elle işaretlenenler aynı görünür
+    const inner = 2 * (T.hubR - 2), outer = inner + 2 * T.hubW, linkIn = 3.6, linkOut = linkIn + 2 * T.hubW;
     for (const x of G.XF || []) {
       const o = dim(x.A.ids.concat(x.B.ids));
       const c = `x1="${x.A.cx.toFixed(1)}" y1="${x.A.cy.toFixed(1)}" x2="${x.B.cx.toFixed(1)}" y2="${x.B.cy.toFixed(1)}"`;
-      out.push(`<line ${c} stroke="${C.ink}" stroke-width="7.4" stroke-linecap="round"${o}/><line ${c} stroke="${C.land}" stroke-width="3.6" stroke-linecap="round"${o}/>`);
+      out.push(`<line ${c} stroke="${T.hubInk}" stroke-width="${linkOut.toFixed(1)}" stroke-linecap="round"${o}/><line ${c} stroke="${T.hubFill}" stroke-width="${linkIn}" stroke-linecap="round"${o}/>`);
     }
     for (const s of G.ST) {
+      if (s.merged) continue;
       const o = dim(s.ids);
-      if (s.kind === "stop" && s.xfer) {
-        out.push(`<circle data-st="${esc(s.id)}" cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="6" fill="${C.land}" stroke="${C.ink}" stroke-width="2.2"${o}/>`);
-      } else if (s.kind === "hub") {
+      const ring = () => out.push(`<circle data-st="${esc(s.id)}" cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="${(T.hubR - 1).toFixed(1)}" fill="${T.hubFill}" stroke="${T.hubInk}" stroke-width="${T.hubW}"${o}/>`);
+      if (s.kind === "stop" && s.xfer) ring();
+      else if (s.kind === "hub") {
         const d = hyp(s.p2.x - s.p1.x, s.p2.y - s.p1.y);
-        if (d < 0.6) out.push(`<circle data-st="${esc(s.id)}" cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="6" fill="${C.land}" stroke="${C.ink}" stroke-width="2.2"${o}/>`);
+        if (d < 0.6) ring();
         else {
           const c = `x1="${s.p1.x.toFixed(1)}" y1="${s.p1.y.toFixed(1)}" x2="${s.p2.x.toFixed(1)}" y2="${s.p2.y.toFixed(1)}"`;
-          out.push(`<line data-st="${esc(s.id)}" ${c} stroke="${C.ink}" stroke-width="14.4" stroke-linecap="round"${o}/><line data-st="${esc(s.id)}" ${c} stroke="${C.land}" stroke-width="10" stroke-linecap="round"${o}/>`);
+          out.push(`<line data-st="${esc(s.id)}" ${c} stroke="${T.hubInk}" stroke-width="${outer.toFixed(1)}" stroke-linecap="round"${o}/><line data-st="${esc(s.id)}" ${c} stroke="${T.hubFill}" stroke-width="${inner.toFixed(1)}" stroke-linecap="round"${o}/>`);
         }
       } else if (s.kind === "pier") {
-        out.push(`<circle data-st="${esc(s.id)}" cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="4.2" fill="${C.land}" stroke="${s.ships[0].color}" stroke-width="2"${o}/>`);
+        out.push(`<circle data-st="${esc(s.id)}" cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="4.2" fill="${T.hubFill}" stroke="${s.ships[0].color}" stroke-width="2"${o}/>`);
       }
     }
     for (const b of G.badges) {
       const code = b.l.code, lid = b.l.id, fs = code.length > 2 ? 8.5 : 10, o = dim([lid]);
-      out.push(`<circle data-line="${esc(lid)}" cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${BR}" fill="${b.l.color}"${o}/><text data-line="${esc(lid)}" x="${b.x.toFixed(1)}" y="${(b.y + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="${fs}" fill="${chipText(b.l.color)}"${o}>${esc(code)}</text>`);
+      if (T.badge === "pill") {
+        const w = Math.max(2 * BR, tw(code, fs, 700) + 9);
+        out.push(`<rect data-line="${esc(lid)}" x="${(b.x - w / 2).toFixed(1)}" y="${(b.y - 7.5).toFixed(1)}" width="${w.toFixed(1)}" height="15" rx="3" fill="${b.l.color}"${o}/>`);
+      } else out.push(`<circle data-line="${esc(lid)}" cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${BR}" fill="${b.l.color}"${o}/>`);
+      out.push(`<text data-line="${esc(lid)}" x="${b.x.toFixed(1)}" y="${(b.y + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-weight="700" font-size="${fs}" fill="${chipText(b.l.color)}"${o}>${esc(code)}</text>`);
     }
     if (G.final && labelLevel < 2) for (const s of G.ST) {
       const L = s.lab; if (!L) continue;
       // Uzaktan bakarken yalnızca aktarma istasyonları ve seçili / vurgulanan hattın durakları yazılır
       if (s.id !== sel && !(focus && s.ids.indexOf(focus) >= 0)) {
         if (labelLevel === 1 && s.kind !== "hub" && !s.xfer) continue;
-        if (declutter && (L.clash || (s.busOnly && !busNames))) continue;
+        if (declutter && (L.clash || L.dup || (s.busOnly && !busNames))) continue;
       }
-      const o = dim(s.ids), x = L.x.toFixed(1), y = (L.y + L.fs * 0.86).toFixed(1), wt = L.bold ? 600 : 400, name = esc(shortName(s.s.name));
+      const o = dim(s.ids), x = L.x.toFixed(1), y = (L.y + L.fs * 0.86).toFixed(1), wt = L.bold ? T.hubWt : T.wt, name = esc(L.text);
       // önce kara rengiyle kalın kontur (hale), sonra yazı
-      out.push(`<text data-st="${esc(s.id)}" x="${x}" y="${y}" font-family="${FONT}" font-size="12" font-weight="${wt}" fill="${C.land}" stroke="${C.land}" stroke-width="3" stroke-linejoin="round"${o}>${name}</text>`);
-      out.push(`<text data-st="${esc(s.id)}" x="${x}" y="${y}" font-family="${FONT}" font-size="12" font-weight="${wt}" fill="${C.ink}"${o}>${name}</text>`);
+      out.push(`<text data-st="${esc(s.id)}" x="${x}" y="${y}" font-family="${FONT}" font-size="${L.fs}" font-weight="${wt}" fill="${C.land}" stroke="${C.land}" stroke-width="3" stroke-linejoin="round"${o}>${name}</text>`);
+      out.push(`<text data-st="${esc(s.id)}" x="${x}" y="${y}" font-family="${FONT}" font-size="${L.fs}" font-weight="${wt}" fill="${C.ink}"${o}>${name}</text>`);
       if (s.ships.length) {
         const bx = L.x + L.textW + 3, by = L.y + L.h / 2 - 5;
         out.push(`<path transform="translate(${bx.toFixed(1)},${by.toFixed(1)}) scale(0.82)" d="M1 6.5h14l-2.6 4.3H3.6z M4.5 2.4h6.6v3.2H4.5z" fill="${s.ships[0].color}"${o}/>`);
@@ -551,6 +715,61 @@ export class TransitMap {
       if (s) out.push(`<circle cx="${s.cx.toFixed(1)}" cy="${s.cy.toFixed(1)}" r="${(s.r + 6).toFixed(1)}" fill="none" stroke="#5ea6ec" stroke-width="3"/>`);
     }
     return out.join("");
+  }
+}
+
+/**
+ * Durmadan geçilen istasyonlar: ekspres bir tren (ya da bazı duraklarda durmayan bir hat) başka bir hattın
+ * istasyonunun içinden durmadan geçer. Gerçek güzergâh o istasyonun dibinden ve diğer hatla aynı doğrultuda geçiyorsa
+ * istasyon hattın "yol"una eklenir (durak sayılmaz). Böylece şematik haritada ekspres hat, aynı rayı kullanan diğer
+ * hatların yanında paralel çizilir; duraklar arasında kuş uçuşu kestirme yapmaz.
+ * l.path: geçilen tüm istasyonlar, l.pathStop: hangilerinde durduğu.
+ */
+function passThrough(S, lines) {
+  const THR = 45 * SC, CELLS = THR * 4;
+  // her istasyonda, onu durak olarak kullanan hatların oradaki doğrultuları
+  const dirs = new Map();
+  const addDir = (id, dx, dy) => { const l = hyp(dx, dy); if (l < 1e-6) return; let a = dirs.get(id); if (!a) dirs.set(id, a = []); a.push([dx / l, dy / l]); };
+  for (const l of lines) {
+    if (!l.legs || l.type === "ship") continue;
+    l.stops.forEach((id, k) => {
+      const before = k > 0 ? l.legs[k - 1] : null, after = k < l.legs.length ? l.legs[k] : null;
+      if (before && before.length > 1) { const a = before[Math.max(0, before.length - 3)], b = before[before.length - 1]; addDir(id, b[0] - a[0], b[1] - a[1]); }
+      if (after && after.length > 1) { const a = after[0], b = after[Math.min(after.length - 1, 2)]; addDir(id, b[0] - a[0], b[1] - a[1]); }
+    });
+  }
+  const grid = new Map();
+  S.forEach(st => { if (!dirs.has(st.id)) return; const k = Math.floor(st.gx / CELLS) + ":" + Math.floor(st.gy / CELLS); let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(st); });
+  for (const l of lines) {
+    l.path = [l.stops[0]]; l.pathStop = [true];
+    for (let k = 0; k < l.stops.length - 1; k++) {
+      const leg = l.legs && l.type !== "ship" ? l.legs[k] : null;
+      if (leg && leg.length > 1) {
+        const found = [], seen = new Set([l.stops[k], l.stops[k + 1]]);
+        let acc = 0;
+        for (let j = 1; j < leg.length; j++) {
+          const a = leg[j - 1], b = leg[j], dx = b[0] - a[0], dy = b[1] - a[1], len = hyp(dx, dy) || 1e-6;
+          const i0 = Math.floor((Math.min(a[0], b[0]) - THR) / CELLS), i1 = Math.floor((Math.max(a[0], b[0]) + THR) / CELLS);
+          const j0 = Math.floor((Math.min(a[1], b[1]) - THR) / CELLS), j1 = Math.floor((Math.max(a[1], b[1]) + THR) / CELLS);
+          for (let ci = i0; ci <= i1; ci++) for (let cj = j0; cj <= j1; cj++) {
+            const c = grid.get(ci + ":" + cj); if (!c) continue;
+            for (const st of c) {
+              if (seen.has(st.id)) continue;
+              let t = ((st.gx - a[0]) * dx + (st.gy - a[1]) * dy) / (len * len); t = Math.max(0, Math.min(1, t));
+              const d = hyp(a[0] + dx * t - st.gx, a[1] + dy * t - st.gy);
+              if (d > THR) continue;
+              // istasyondaki diğer hat aynı doğrultuda mı (kesişen hat sayılmaz)
+              if (!dirs.get(st.id).some(([ux, uy]) => Math.abs(ux * dx / len + uy * dy / len) > 0.9)) continue;
+              seen.add(st.id); found.push({ id: st.id, s: acc + t * len });
+            }
+          }
+          acc += len;
+        }
+        found.sort((x, y) => x.s - y.s);
+        for (const f of found) { l.path.push(f.id); l.pathStop.push(false); }
+      }
+      l.path.push(l.stops[k + 1]); l.pathStop.push(true);
+    }
   }
 }
 

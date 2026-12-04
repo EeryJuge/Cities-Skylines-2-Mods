@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, CSSProperties, MouseEvent, WheelEvent } from "react";
 import { useValue } from "cs2/api";
 import { useLocalization } from "cs2/l10n";
-import { mapData$, refreshMap, jumpTo, lastSaved$, saveImage, openFolder, options$, setOption, refreshRoutes, setWorldView } from "./bindings";
+import { mapData$, refreshMap, jumpTo, lastSaved$, saveImage, openFolder, options$, setOption, refreshRoutes, setWorldView, setTransfer } from "./bindings";
 import { useOpen } from "./useOpen";
-import { TransitMap, TYPE_ORDER, LineType, LabelLevel, chipText, LIGHT, DARK } from "./transitMap";
+import { TransitMap, TYPE_ORDER, LineType, LabelLevel, chipText, THEMES, themeByN } from "./transitMap";
 import { RoutesTab } from "./RoutesTab";
 import { TaxiTab } from "./TaxiTab";
 import { WikiTab } from "./WikiTab";
@@ -115,6 +115,15 @@ const MapWindowInner = () => {
   const optRaw = useValue(options$);
   const opt = useMemo(() => { try { return JSON.parse(optRaw || "{}") || {}; } catch (e) { return {}; } }, [optRaw]);
   const namesMode: number = opt.names === 1 || opt.names === 2 ? opt.names : 0;
+  const themeN: number = typeof opt.theme === "number" ? opt.theme : 0;
+  // Tema: kalınlıklar ve coğrafi şeritler temaya bağlı, yerleşim değişmez
+  useEffect(() => {
+    const th = themeByN(themeN);
+    if (map.theme === th) return;
+    map.setTheme(th);
+    try { if (map.M) map.geometry(tRef.current, true); } catch (e) { console.log("[Transport+] theme change failed: " + e); }
+    setVersion(v => v + 1);
+  }, [themeN]);
   const [diag, setDiag] = useState<any>(null);
   const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -137,7 +146,6 @@ const MapWindowInner = () => {
     return () => setWorldView(false);
   }, [tab]);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [format, setFormat] = useState<"png" | "svg">("png");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -279,7 +287,7 @@ const MapWindowInner = () => {
     // Önce geometriden bul: oyun motoru SVG içindeki tek tek öğelere tıklamayı her zaman iletmeyebilir.
     if (vb && map.G) {
       const p = toSvg(e.clientX, e.clientY, vb);
-      const hit = map.G.ST.find((s: any) => Math.hypot(s.cx - p.x, s.cy - p.y) < s.r + 6
+      const hit = map.G.ST.find((s: any) => !s.merged && Math.hypot(s.cx - p.x, s.cy - p.y) < s.r + 6
         || (s.lab && p.x >= s.lab.x && p.x <= s.lab.x + s.lab.w && p.y >= s.lab.y && p.y <= s.lab.y + s.lab.h));
       if (hit) { setSel(hit.id); setLock(null); return; }
       const b = map.G.badges.find((b: any) => Math.hypot(b.x - p.x, b.y - p.y) < 12);
@@ -314,7 +322,7 @@ const MapWindowInner = () => {
     const types: Record<string, string> = {};
     TYPE_ORDER.forEach(t => { types[t] = tr("Type." + t, TYPE_EN[t]); });
     // Adlar: Kapalı → yok, Açık → hepsi, Otomatik → hepsi ama çakışanlar yazılmaz
-    const ex = map.exportSVG(theme === "light" ? LIGHT : DARK,
+    const ex = map.exportSVG(
       { lines: tr("Legend", "Lines"), types, footer: "Transport+ · Cities: Skylines II" }, 2,
       namesMode === 2 ? 2 : 0, namesMode === 0);
     if (!ex) return;
@@ -364,13 +372,15 @@ const MapWindowInner = () => {
         {sInfo.lines.concat(sInfo.ships).map((l: any) => <div key={l.id} style={{ display: "flex", alignItems: "center", marginBottom: "5rem", fontSize: "13rem" }}>{chip(l)}<span>{l.name}</span></div>)}
         {(sInfo.xfer || []).map((x: any) => (
           <div key={"x" + x.other.id} style={{ marginTop: "8rem" }}>
-            <div style={S.eyebrow}>{`${tr("TransferTo", "Transfer")} · ${Math.round(x.m)} m ${tr("Walk", "walk")}`}</div>
+            <div style={S.eyebrow}>{`${tr("TransferTo", "Transfer")} · ${Math.round(x.m)} m ${tr("Walk", "walk")}` + (x.user ? ` · ${tr("XferManual", "added by you")}` : "")}</div>
             <div style={{ display: "flex", alignItems: "center", marginTop: "4rem", fontSize: "13rem" }}>
               {x.other.lines.concat(x.other.ships).map((l: any) => <div key={l.id}>{chip(l)}</div>)}
-              <span>{x.other.s.name}</span>
+              <span style={{ flex: 1 }}>{x.other.s.name}</span>
+              {s0.k && x.other.s.k ? <div style={{ ...S.btn, padding: "2rem 8rem", fontSize: "11rem" }} onClick={() => setTransfer(s0.k, x.other.s.k, x.user ? 0 : -1)}>{tr("Remove", "Remove")}</div> : null}
             </div>
           </div>
         ))}
+        {s0.k ? <TransferPicker map={map} st={sInfo} tr={tr} chip={chip} /> : null}
         <div style={{ ...S.btn, marginLeft: 0, marginTop: "8rem", display: "inline-block" }} onClick={() => jumpTo(s0.wx, s0.wy, s0.wz)}>{tr("ShowInCity", "Show in city")}</div>
       </div>
     );
@@ -415,14 +425,8 @@ const MapWindowInner = () => {
       </div>
       {saveOpen ? (
         <div style={S.pop} onMouseDown={stop} onMouseUp={stop}>
-          <div style={S.popLabel}>{tr("Theme", "Theme")}</div>
-          <div style={{ ...S.seg, marginRight: 0 }}>
-            {(["light", "dark"] as const).map(v => (
-              <div key={v} style={{ ...S.segBtn, flex: 1, textAlign: "center", background: theme === v ? C.ink : "transparent", color: theme === v ? "#16191f" : C.ink }}
-                onClick={() => setTheme(v)}>{v === "light" ? tr("Light", "Light") : tr("Dark", "Dark")}</div>
-            ))}
-          </div>
-          <div style={{ ...S.popLabel, marginTop: "12rem" }}>{tr("Format", "Format")}</div>
+          <div style={{ fontSize: "12rem", color: C.muted, marginBottom: "10rem", lineHeight: 1.4 }}>{`${tr("Theme", "Theme")}: ${tr("Theme." + themeByN(themeN).id, themeByN(themeN).id)}`}</div>
+          <div style={S.popLabel}>{tr("Format", "Format")}</div>
           <div style={{ ...S.seg, marginRight: 0 }}>
             {(["png", "svg"] as const).map(v => (
               <div key={v} style={{ ...S.segBtn, flex: 1, textAlign: "center", background: format === v ? C.ink : "transparent", color: format === v ? "#16191f" : C.ink }}
@@ -442,6 +446,17 @@ const MapWindowInner = () => {
       ) : (
       <div style={S.body}>
         <div style={S.side}>
+          <div style={{ ...S.eyebrow, marginBottom: "4rem" }}>{tr("Theme", "Theme")}</div>
+          <div style={{ display: "flex", flexWrap: "wrap", marginBottom: "10rem" }}>
+            {THEMES.map(th => (
+              <div key={th.id} style={{ display: "flex", alignItems: "center", padding: "4rem 8rem 4rem 5rem", margin: "0 5rem 5rem 0", borderRadius: "12rem", fontSize: "12rem", fontWeight: 600, cursor: "pointer",
+                border: `1px solid ${themeN === th.n ? C.accent : C.rule}`, background: themeN === th.n ? "rgba(94,166,236,0.14)" : "transparent" }}
+                onClick={() => { setOption("theme", th.n); if (th.prefer !== mode) switchMode(th.prefer); }}>
+                <div style={{ width: "14rem", height: "14rem", borderRadius: "7rem", marginRight: "6rem", background: th.pal.land, border: `3rem solid ${th.pal.water}` }} />
+                {tr("Theme." + th.id, ({ istanbul: "Istanbul", london: "London", paris: "Paris", newyork: "New York", game: "Dark" } as any)[th.id] || th.id)}
+              </div>
+            ))}
+          </div>
           <div style={{ ...S.eyebrow, marginBottom: "4rem" }}>{tr("Names", "Names")}</div>
           <div style={{ ...S.seg, marginRight: 0, marginBottom: "10rem" }}>
             {([[0, "NamesAuto", "Auto"], [1, "NamesOn", "On"], [2, "NamesOff", "Off"]] as const).map(([v, k, fb]) => (
@@ -500,6 +515,42 @@ const MapWindowInner = () => {
       </div>
       )}
       <div style={S.grip} onMouseDown={e => startFrame(e, "size")} />
+    </div>
+  );
+};
+
+/**
+ * Elle aktarma: seçili istasyona 600 m'den yakın, ortak hattı olmayan ve henüz aktarma olmayan istasyonlar.
+ * "Ekle" haritada iki istasyonu tek aktarma olarak birleştirir (ayar olarak saklanır, kayıttan bağımsız).
+ */
+const TransferPicker = ({ map, st, tr, chip }: { map: TransitMap; st: any; tr: (k: string, fb: string) => string; chip: (l: any) => any }) => {
+  const [open, setOpen] = useState(false);
+  const s0 = st.s;
+  const near = useMemo(() => {
+    if (!map.M || !map.G) return [];
+    const mine = new Set(st.ids), linked = new Set((st.xfer || []).map((x: any) => x.other.id));
+    const out: any[] = [];
+    map.M.S.forEach((o: any) => {
+      if (o.id === s0.id || !o.k || linked.has(o.id)) return;
+      const e = map.G.STm.get(o.id); if (!e || e.ids.some((id: string) => mine.has(id))) return;
+      const d = Math.hypot(o.wx - s0.wx, o.wz - s0.wz);
+      if (d <= 600) out.push({ o, e, d });
+    });
+    return out.sort((a, b) => a.d - b.d).slice(0, 6);
+  }, [st, map.G]);
+  if (!open) return <div style={{ ...S.btn, marginLeft: 0, marginTop: "8rem", marginRight: "8rem", display: "inline-block" }} onClick={() => setOpen(true)}>{tr("XferAdd", "Add a transfer")}</div>;
+  return (
+    <div style={{ marginTop: "10rem", paddingTop: "8rem", borderTop: `1px solid ${C.rule}` }}>
+      <div style={S.eyebrow}>{tr("XferNearby", "Nearby stops (walking distance)")}</div>
+      {!near.length ? <div style={{ fontSize: "12rem", color: C.muted, marginTop: "4rem" }}>{tr("XferNone", "No other line stops within 600 m.")}</div> : null}
+      {near.map(({ o, e, d }) => (
+        <div key={o.id} style={{ display: "flex", alignItems: "center", marginTop: "5rem", fontSize: "12rem" }}>
+          {e.lines.concat(e.ships).slice(0, 3).map((l: any) => <div key={l.id}>{chip(l)}</div>)}
+          <span style={{ flex: 1, minWidth: 0 }}>{`${o.name} · ${Math.round(d)} m`}</span>
+          <div style={{ ...S.btn, padding: "2rem 8rem", fontSize: "11rem" }} onClick={() => { setTransfer(s0.k, o.k, 1); setOpen(false); }}>{tr("Add", "Add")}</div>
+        </div>
+      ))}
+      <div style={{ fontSize: "11rem", color: C.muted, marginTop: "6rem", lineHeight: 1.4 }}>{tr("XferHint", "Marked transfers are drawn as one interchange and listed on both stops.")}</div>
     </div>
   );
 };

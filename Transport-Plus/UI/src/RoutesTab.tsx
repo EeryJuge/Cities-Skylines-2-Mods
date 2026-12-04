@@ -4,8 +4,7 @@ import { useLocalization } from "cs2/l10n";
 import {
   routesData$, refreshRoutes, jumpTo, worldView$, setWorldView, setWorldSelection,
   lineDetail$, selectLine, setTicket, setVehicles, setSchedule, setLineActive, setModel, resetStats,
-  showVehicles, focusVehicle, followVehicle
-} from "./bindings";
+  showVehicles, focusVehicle, followVehicle, options$, setOption } from "./bindings";
 import { ModelPicker } from "./ModelPicker";
 import { TYPE_ORDER, chipText } from "./transitMap";
 import { parseRoutes } from "./cartoMap";
@@ -101,6 +100,37 @@ export const Seg = ({ items, value, onPick }: { items: [number, string][]; value
   </div>
 );
 
+/**
+ * Aktarma indirimi (bütün hatlar için şehir kuralı): bir hattan inip süre içinde başka bir hatta binen yolcunun
+ * ikinci biletinden yüzde kaç düşüleceği. TransferDiscountSystem uygular.
+ */
+const TransferDiscount = ({ tr }: { tr: TR }) => {
+  const raw = useValue(options$);
+  const o = useMemo(() => { try { return JSON.parse(raw || "{}") || {}; } catch (e) { return {}; } }, [raw]);
+  const [open, setOpen] = useState(false);
+  const pct: number = typeof o.disc === "number" ? o.disc : 0, win: number = typeof o.win === "number" ? o.win : 90;
+  const st = o.xfer || { n: 0, amount: 0 };
+  return (
+    <div style={{ padding: "6rem 10rem", borderBottom: `1px solid ${C.rule}` }}>
+      <div style={{ display: "flex", alignItems: "center", cursor: "pointer" }} onClick={() => setOpen(!open)}>
+        <span style={{ fontSize: "12rem", fontWeight: 600, flex: 1 }}>{tr("XferDiscount", "Transfer discount")}</span>
+        <span style={{ fontSize: "12rem", color: pct > 0 ? C.accent : C.muted }}>{pct > 0 ? `%${pct} · ${win} ${tr("Min", "min")}` : tr("Off", "Off")}</span>
+        <span style={{ marginLeft: "8rem", color: C.muted, fontSize: "12rem" }}>{open ? "▲" : "▼"}</span>
+      </div>
+      {open ? (
+        <div style={{ marginTop: "6rem" }}>
+          <div style={{ fontSize: "11rem", color: C.muted, lineHeight: 1.4, marginBottom: "6rem" }}>{tr("XferDiscountHint", "Passengers who change to another line within the time below pay less for the second ticket. The difference comes out of the city's ticket income.")}</div>
+          <div style={{ fontSize: "12rem", marginBottom: "2rem" }}>{tr("XferPercent", "Discount on the second ticket")}</div>
+          <Stepper value={pct} min={0} max={100} step={5} fmt={v => v > 0 ? `%${v}` : tr("Off", "Off")} onSet={v => setOption("disc", v)} />
+          <div style={{ fontSize: "12rem", margin: "6rem 0 2rem" }}>{tr("XferWindow", "Time to change lines (game minutes)")}</div>
+          <Stepper value={win} min={15} max={240} step={15} fmt={v => `${v} ${tr("Min", "min")}`} onSet={v => setOption("win", v)} />
+          {pct > 0 ? <div style={{ fontSize: "11rem", color: C.muted, marginTop: "6rem" }}>{`${st.n} ${tr("XferRides", "discounted rides")} · ${st.amount} ¢ ${tr("XferGiven", "given back since the city was loaded")}`}</div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => string }) => {
   const { translate } = useLocalization();
   const raw = useValue(routesData$);
@@ -168,6 +198,7 @@ export const RoutesTab = ({ tr, typeName }: { tr: TR; typeName: (t: string) => s
           })}
         </div>
       </div>
+      <TransferDiscount tr={tr} />
       <div style={S.scroll}>
         {!model ? <div style={S.hint}>{failed ? tr("Error", "Transport+ ran into a problem.") : tr("Loading", "Reading the city…")}</div> : null}
         {model && !lines.length ? <div style={S.hint}>{tr("NoRoutes", "No routes of this type yet. Build a line and press Refresh.")}</div> : null}

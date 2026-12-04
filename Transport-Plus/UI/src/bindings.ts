@@ -24,7 +24,9 @@ export const refreshRoutes = () => trigger(GROUP, "refreshRoutes");
 
 // Pencereden değişen ve oyun ayarlarına kaydedilen seçenekler: { buses: boolean, names: 0 | 1 | 2 }
 export const options$ = bindValue<string>(GROUP, "options", "{}");
-export const setOption = (key: "names" | "buses", value: number) => trigger(GROUP, "setOption", key, value);
+export const setOption = (key: "names" | "buses" | "theme" | "disc" | "win", value: number) => trigger(GROUP, "setOption", key, value);
+// Elle aktarma: a, b istasyon anahtarları ("x,z"). mode 1 ekle, -1 otomatik aktarmayı kaldır, 0 elle yapılanı geri al
+export const setTransfer = (a: string, b: string, mode: number) => trigger(GROUP, "setTransfer", a, b, mode);
 
 // Şehirdeki rota görünümü: oyunun bilgi görünümü gibi beyaz dünya, rotalar yolların üstünde kendi renkleriyle
 export const worldView$ = bindValue<boolean>(GROUP, "worldView", false);

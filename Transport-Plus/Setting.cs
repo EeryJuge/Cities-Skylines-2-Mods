@@ -70,6 +70,18 @@ namespace TransportPlus
         /// <summary>Ayrım açıkken modeli seçilmemiş şehir hatlarına yazılacak modeller; boşsa şehirlerarası olmayan hepsi.</summary>
         [SettingsUIHidden] public string CityBusModels { get; set; }
 
+        /// <summary>Ağ haritasının teması: 0 İstanbul, 1 Londra, 2 Paris, 3 New York, 4 koyu (oyun). Harita penceresinden değişir.</summary>
+        [SettingsUIHidden] public int MapTheme { get; set; }
+        /// <summary>
+        /// Elle işaretlenen ya da kaldırılan aktarmalar: "+x,z|x,z;-x,z|x,z" (istasyon konumları, metre). + ekler, - otomatik aktarmayı kaldırır.
+        /// Konumla saklanır, çünkü istasyonların varlık numaraları kayıt yüklenince değişebilir.
+        /// </summary>
+        [SettingsUIHidden] public string ManualTransfers { get; set; }
+        /// <summary>Aktarma indirimi (%): bir hattan inip süre içinde başka bir hatta binen yolcunun ikinci biletinden düşülür. 0 = kapalı.</summary>
+        [SettingsUIHidden] public int TransferDiscount { get; set; }
+        /// <summary>Aktarma süresi (oyun dakikası): ilk inişten sonra bu süre içinde binilen hat indirimli sayılır.</summary>
+        [SettingsUIHidden] public int TransferWindow { get; set; }
+
         /// <summary>Transport+ menüsünü açıp kapatan tuş. Varsayılan: Shift+T.</summary>
         [SettingsUISection(kSection, kKeyGroup)]
         [SettingsUIKeyboardBinding(BindingKeyboard.T, kToggleAction, shift: true)]
@@ -100,6 +112,10 @@ namespace TransportPlus
             CoachMode = false;
             CoachModels = "";
             CityBusModels = "";
+            MapTheme = 0;
+            ManualTransfers = "";
+            TransferDiscount = 0;
+            TransferWindow = 90;
         }
     }
 }

@@ -99,6 +99,8 @@ namespace TransportPlus.Systems
             AddBinding(m_Options = new ValueBinding<string>(kGroup, "options", OptionsJson()));
             AddBinding(new TriggerBinding(kGroup, "refreshRoutes", () => m_RoutesRequested = true));
             AddBinding(new TriggerBinding<string, int>(kGroup, "setOption", SetOption));
+            // Elle aktarma: a ve b istasyon anahtarları ("x,z"); mode 1 ekle, -1 otomatik aktarmayı kaldır, 0 elle yapılanı geri al
+            AddBinding(new TriggerBinding<string, string, int>(kGroup, "setTransfer", SetTransfer));
             // Şehirdeki rota görünümü (beyaz dünya + yollara çizilmiş rotalar)
             try { m_RouteOverlay = World.GetOrCreateSystemManaged<RouteOverlaySystem>(); }
             catch (Exception e) { m_RouteOverlay = null; Mod.log.Error(e, "Route overlay could not be created; the menu works without the city view"); }
@@ -156,6 +158,8 @@ namespace TransportPlus.Systems
                 if (m_IsOpen.value && ++m_SignatureFrames >= 120)
                 {
                     m_SignatureFrames = 0;
+                    string opts = OptionsJson();
+                    if (opts != m_Options.value) m_Options.Update(opts);
                     ulong sig = LineSignature();
                     if (sig != m_LineSignature)
                     {
@@ -178,7 +182,11 @@ namespace TransportPlus.Systems
         {
             Setting s = Mod.Settings;
             return "{\"buses\":" + (s != null && s.ShowBusesOnMap ? "true" : "false")
-                + ",\"names\":" + (s != null ? math.clamp(s.StationNames, 0, 2) : 0) + "}";
+                + ",\"names\":" + (s != null ? math.clamp(s.StationNames, 0, 2) : 0)
+                + ",\"theme\":" + (s != null ? math.clamp(s.MapTheme, 0, 4) : 0)
+                + ",\"disc\":" + (s != null ? math.clamp(s.TransferDiscount, 0, 100) : 0)
+                + ",\"win\":" + (s != null ? math.clamp(s.TransferWindow, 10, 240) : 90)
+                + ",\"xfer\":" + TransferDiscountSystem.StatsJson() + "}";
         }
 
         /// <summary>Harita penceresinden değişen seçenekler ayarlara yazılır, böylece oyunu kapatıp açınca hatırlanır.</summary>
@@ -190,6 +198,9 @@ namespace TransportPlus.Systems
                 if (s == null) return;
                 if (key == "names") s.StationNames = math.clamp(value, 0, 2);
                 else if (key == "buses") s.ShowBusesOnMap = value != 0;
+                else if (key == "theme") s.MapTheme = math.clamp(value, 0, 4);
+                else if (key == "disc") s.TransferDiscount = math.clamp(value, 0, 100);
+                else if (key == "win") s.TransferWindow = math.clamp(value, 10, 240);
                 else return;
                 s.ApplyAndSave();
                 m_Options.Update(OptionsJson());
@@ -197,6 +208,34 @@ namespace TransportPlus.Systems
             catch (Exception e)
             {
                 Mod.log.Warn(e, "Could not save the option");
+            }
+        }
+
+        /// <summary>Elle aktarma ekle / otomatik aktarmayı kaldır / geri al. Ayarlara konumla yazılır, harita yenilenir.</summary>
+        private void SetTransfer(string a, string b, int mode)
+        {
+            try
+            {
+                Setting s = Mod.Settings;
+                if (s == null || string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || a == b) return;
+                var list = new System.Collections.Generic.List<string>();
+                foreach (string e in (s.ManualTransfers ?? string.Empty).Split(';'))
+                {
+                    if (e.Length < 4) continue;
+                    string body = e.Substring(1);
+                    if (body == a + "|" + b || body == b + "|" + a) continue; // bu çiftin eski kaydı silinir
+                    list.Add(e);
+                }
+                if (mode > 0) list.Add("+" + a + "|" + b);
+                else if (mode < 0) list.Add("-" + a + "|" + b);
+                s.ManualTransfers = string.Join(";", list);
+                s.ApplyAndSave();
+                Mod.log.Info($"Transfer {(mode > 0 ? "added" : mode < 0 ? "removed" : "reset")}: {a} - {b}");
+                m_RefreshRequested = true;
+            }
+            catch (Exception e)
+            {
+                Mod.log.Warn(e, "Could not save the transfer");
             }
         }
 
@@ -317,12 +356,12 @@ namespace TransportPlus.Systems
                     var water = World.GetOrCreateSystemManaged<WaterSystem>();
                     var surface = water.GetSurfaceData(out JobHandle deps);
                     deps.Complete();
-                    json = exporter.Export(m_LineQuery, city, merge, ferries, p => WaterUtils.SampleDepth(ref surface, p), transfer);
+                    json = exporter.Export(m_LineQuery, city, merge, ferries, p => WaterUtils.SampleDepth(ref surface, p), transfer, m_RoadQuery, s?.ManualTransfers);
                 }
                 catch (Exception e)
                 {
                     Mod.log.Warn(e, "Water data unavailable, exporting without water");
-                    json = new TransitExporter(EntityManager, m_NameSystem).Export(m_LineQuery, city, merge, ferries, null, transfer);
+                    json = new TransitExporter(EntityManager, m_NameSystem).Export(m_LineQuery, city, merge, ferries, null, transfer, m_RoadQuery, s?.ManualTransfers);
                 }
                 Mod.log.Info($"Export finished: {json.Length} characters, sending to the UI");
                 m_MapData.Update(json);

@@ -27,12 +27,18 @@ namespace TransportPlus.Systems
             public string Name;
             public float3 Pos;
             public bool Outside;
+            /// <summary>Ad oyuncunun verdiği ad mı (değiştirilmez) yoksa caddeden mi geldi</summary>
+            public bool Custom;
+            /// <summary>Adın geldiği caddenin (aggregate) varlığı; aynı adlı duraklar ayırt edilirken kullanılır</summary>
+            public Entity Street;
         }
 
         /// <summary>Bir hattın durağa bağlı yol noktası ve o durak.</summary>
         private struct StopRef
         {
             public Entity Waypoint, Stop;
+            /// <summary>Yol noktasının hattın RouteWaypoint dizisindeki sırası (güzergâh parçalarını bulmak için)</summary>
+            public int Index;
         }
 
         /// <summary>Kaç hat bulundu, kaçı neden gösterilmedi. Arayüz bunu lejantın altında yazar; hata bildirimlerinde işe yarar.</summary>
@@ -75,6 +81,8 @@ namespace TransportPlus.Systems
             public string Id, Type, Name, Color;
             public List<Station> Stops;
             public bool Loop;
+            /// <summary>Durak arası gerçek güzergâh: Geo[k], Stops[k]'dan Stops[k+1]'e (ring hatta son parça başa döner)</summary>
+            public List<List<float2>> Geo;
         }
 
         private readonly EntityManager m_EM;
@@ -86,9 +94,20 @@ namespace TransportPlus.Systems
             m_Names = names;
         }
 
+        /// <summary>Yol ağı: tramvay rayı gibi adı olmayan ağlardaki duraklara yakındaki caddenin adını vermek için.</summary>
+        private EntityQuery m_RoadQuery;
+        private bool m_HasRoads;
+        private List<RoadRef> m_Roads;
+        private struct RoadRef { public Entity Street; public float2 A, B, C; }
+
         /// <param name="waterDepth">Dünya konumundaki su derinliği (metre). null ise su çizilmez.</param>
-        public string Export(EntityQuery lineQuery, string cityName, float mergeDistance, bool includeFerries, Func<float3, float> waterDepth = null, float transferDistance = 0f)
+        /// <param name="manual">Elle eklenen / kaldırılan aktarmalar (Setting.ManualTransfers)</param>
+        public string Export(EntityQuery lineQuery, string cityName, float mergeDistance, bool includeFerries, Func<float3, float> waterDepth = null, float transferDistance = 0f,
+            EntityQuery? roadQuery = null, string manual = null)
         {
+            m_HasRoads = roadQuery.HasValue;
+            if (m_HasRoads) m_RoadQuery = roadQuery.Value;
+            m_Roads = null;
             var stations = new List<Station>();
             var byEntity = new Dictionary<Entity, Station>();
             var lines = new List<LineOut>();
@@ -107,13 +126,19 @@ namespace TransportPlus.Systems
                     // Rota, yol noktalarından oluşan kapalı bir döngü. Durağa bağlı olanlar gerçek duraklar.
                     List<StopRef> refs = StopsOf(line);
                     var seq = new List<Station>();
+                    var first = new List<int>(); var last = new List<int>(); // istasyonun ilk ve son yol noktası
                     foreach (StopRef r in refs)
                     {
                         Station st = GetStation(r.Stop, r.Waypoint, stations, byEntity, mergeDistance);
                         if (st == null) continue;
-                        if (seq.Count == 0 || seq[seq.Count - 1] != st) seq.Add(st);
+                        if (seq.Count == 0 || seq[seq.Count - 1] != st) { seq.Add(st); first.Add(r.Index); last.Add(r.Index); }
+                        else last[last.Count - 1] = r.Index;
                     }
-                    if (seq.Count > 1 && seq[0] == seq[seq.Count - 1]) seq.RemoveAt(seq.Count - 1);
+                    if (seq.Count > 1 && seq[0] == seq[seq.Count - 1])
+                    {
+                        first[0] = first[seq.Count - 1];
+                        seq.RemoveAt(seq.Count - 1); first.RemoveAt(first.Count - 1); last.RemoveAt(last.Count - 1);
+                    }
                     if (seq.Count < 2)
                     {
                         diag.FewStops++;
@@ -123,7 +148,23 @@ namespace TransportPlus.Systems
                     diag.Count(type);
 
                     bool loop;
-                    List<Station> path = Unfold(seq, out loop);
+                    List<int> idx = UnfoldIdx(seq, out loop);
+                    var path = new List<Station>(idx.Count);
+                    foreach (int i in idx) path.Add(seq[i]);
+
+                    // Durak arası gerçek güzergâh (coğrafi haritada kuş uçuşu yerine)
+                    List<List<float2>> geo = null;
+                    try
+                    {
+                        geo = new List<List<float2>>();
+                        int legs = loop ? idx.Count : idx.Count - 1;
+                        for (int k = 0; k < legs; k++)
+                        {
+                            int a = idx[k], b = idx[(k + 1) % idx.Count];
+                            geo.Add(LegGeometry(line, last[a], first[b], seq[a].Pos.xz, seq[b].Pos.xz));
+                        }
+                    }
+                    catch (Exception e) { Mod.log.Warn(e, "Line geometry could not be read, the geographic map draws straight lines"); geo = null; }
 
                     lines.Add(new LineOut
                     {
@@ -132,7 +173,8 @@ namespace TransportPlus.Systems
                         Name = CustomName(line), // boşsa arayüz "ilk durak – son durak" yazar
                         Color = LineColor(line),
                         Stops = path,
-                        Loop = loop
+                        Loop = loop,
+                        Geo = geo
                     });
                 }
             }
@@ -147,7 +189,11 @@ namespace TransportPlus.Systems
                 try { water = BuildWater(lines, waterDepth); }
                 catch (Exception e) { Mod.log.Warn(e, "Water outline could not be built"); }
             }
+            try { DistinguishNames(stations, lines); }
+            catch (Exception e) { Mod.log.Warn(e, "Station names could not be told apart"); }
             List<Transfer> transfers = FindTransfers(lines, mergeDistance, transferDistance);
+            try { ApplyManualTransfers(transfers, lines, manual); }
+            catch (Exception e) { Mod.log.Warn(e, "Manual transfers could not be applied"); }
             Mod.log.Info("Network map: " + diag);
             return ToJson(cityName, stations, lines, water, transfers, diag);
         }
@@ -165,7 +211,7 @@ namespace TransportPlus.Systems
                 Entity stop = m_EM.GetComponentData<Connected>(wp).m_Connected;
                 if (stop == Entity.Null || !m_EM.Exists(stop)) continue;
                 if (m_EM.HasComponent<Game.Routes.TaxiStand>(stop)) continue;
-                list.Add(new StopRef { Waypoint = wp, Stop = stop });
+                list.Add(new StopRef { Waypoint = wp, Stop = stop, Index = i });
             }
             return list;
         }
@@ -235,22 +281,108 @@ namespace TransportPlus.Systems
         /// </summary>
         internal string StationName(Entity building, Entity stop)
         {
+            float3 pos;
+            if (!TryGetPosition(building, out pos)) TryGetPosition(stop, out pos);
+            return StationName(building, stop, pos, out _, out _);
+        }
+
+        /// <param name="custom">ad oyuncunun verdiği ad mı</param>
+        /// <param name="street">adın geldiği cadde (yoksa Entity.Null)</param>
+        private string StationName(Entity building, Entity stop, float3 pos, out bool custom, out Entity street)
+        {
+            street = Entity.Null;
             string name = CustomName(building);
             if (name.Length == 0 && building != stop) name = CustomName(stop);
-            if (name.Length == 0) name = StreetName(building);
-            if (name.Length == 0 && building != stop) name = StreetName(stop);
+            custom = name.Length > 0;
+            if (name.Length == 0) name = StreetName(building, out street);
+            if (name.Length == 0 && building != stop) name = StreetName(stop, out street);
+            // Tramvay rayı, metro tüneli gibi adı "Tram Track" olan ağlarda durak en yakın caddenin adını alır
+            if (name.Length == 0) name = NearestStreet(pos.xz, Entity.Null, string.Empty, 250f, out street);
             if (name.Length == 0) name = SafeName(building);
             return name;
         }
 
-        private string StreetName(Entity e)
+        /// <summary>Durağın bağlı olduğu yolun caddesi. Yalnızca gerçek yollar sayılır (ray ve tünel ağlarının adı "Tram Track" gibidir).</summary>
+        private string StreetName(Entity e, out Entity street)
         {
+            street = Entity.Null;
             Entity edge = Entity.Null;
             if (m_EM.HasComponent<Building>(e)) edge = m_EM.GetComponentData<Building>(e).m_RoadEdge;
             else if (m_EM.HasComponent<Game.Objects.Attached>(e)) edge = m_EM.GetComponentData<Game.Objects.Attached>(e).m_Parent;
-            if (edge == Entity.Null || !m_EM.HasComponent<Game.Net.Aggregated>(edge)) return string.Empty;
-            Entity street = m_EM.GetComponentData<Game.Net.Aggregated>(edge).m_Aggregate;
-            return street == Entity.Null ? string.Empty : SafeName(street);
+            if (edge == Entity.Null || !m_EM.HasComponent<Game.Net.Road>(edge) || !m_EM.HasComponent<Game.Net.Aggregated>(edge)) return string.Empty;
+            Entity agg = m_EM.GetComponentData<Game.Net.Aggregated>(edge).m_Aggregate;
+            if (agg == Entity.Null) return string.Empty;
+            street = agg;
+            return SafeName(agg);
+        }
+
+        /// <summary>Bir noktaya en yakın caddenin adı (exclude caddesi ve excludeName adlı caddeler hariç).</summary>
+        private string NearestStreet(float2 p, Entity exclude, string excludeName, float maxDist, out Entity street)
+        {
+            street = Entity.Null;
+            if (!m_HasRoads) return string.Empty;
+            if (m_Roads == null)
+            {
+                m_Roads = new List<RoadRef>();
+                NativeArray<Entity> edges = m_RoadQuery.ToEntityArray(Allocator.Temp);
+                try
+                {
+                    foreach (Entity edge in edges)
+                    {
+                        if (!m_EM.HasComponent<Game.Net.Aggregated>(edge)) continue;
+                        Entity agg = m_EM.GetComponentData<Game.Net.Aggregated>(edge).m_Aggregate;
+                        if (agg == Entity.Null) continue;
+                        Bezier4x3 b = m_EM.GetComponentData<Game.Net.Curve>(edge).m_Bezier;
+                        m_Roads.Add(new RoadRef { Street = agg, A = b.a.xz, B = MathUtils.Position(b, 0.5f).xz, C = b.d.xz });
+                    }
+                }
+                finally { edges.Dispose(); }
+            }
+            float best = maxDist;
+            Entity found = Entity.Null;
+            foreach (RoadRef r in m_Roads)
+            {
+                if (r.Street == exclude) continue;
+                float d = math.min(DistToSegment(p, r.A, r.B), DistToSegment(p, r.B, r.C));
+                if (d >= best) continue;
+                if (excludeName.Length > 0 && SafeName(r.Street) == excludeName) continue;
+                best = d; found = r.Street;
+            }
+            if (found == Entity.Null) return string.Empty;
+            street = found;
+            return SafeName(found);
+        }
+
+        /// <summary>
+        /// Aynı caddedeki birçok durak aynı adı alır ("Crescent Street" dört kez). Bu duraklar kesiştikleri caddenin adıyla ayrılır;
+        /// oyuncunun verdiği adlara dokunulmaz.
+        /// </summary>
+        private void DistinguishNames(List<Station> stations, List<LineOut> lines)
+        {
+            var used = new HashSet<Station>();
+            foreach (LineOut l in lines) foreach (Station s in l.Stops) used.Add(s);
+            var groups = new Dictionary<string, List<Station>>();
+            foreach (Station s in stations)
+            {
+                if (!used.Contains(s) || s.Custom || s.Outside || string.IsNullOrEmpty(s.Name)) continue;
+                List<Station> g;
+                if (!groups.TryGetValue(s.Name, out g)) groups[s.Name] = g = new List<Station>();
+                g.Add(s);
+            }
+            var taken = new HashSet<string>();
+            foreach (Station s in stations) if (used.Contains(s)) taken.Add(s.Name);
+            foreach (KeyValuePair<string, List<Station>> kv in groups)
+            {
+                if (kv.Value.Count < 2) continue;
+                foreach (Station s in kv.Value)
+                {
+                    Entity cross;
+                    string other = NearestStreet(s.Pos.xz, s.Street, kv.Key, 140f, out cross);
+                    if (other.Length == 0 || taken.Contains(other)) continue;
+                    taken.Add(other);
+                    s.Name = other;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- istasyonlar
@@ -280,13 +412,17 @@ namespace TransportPlus.Systems
                 }
             }
 
-            string name = StationName(key, stop);
+            bool custom;
+            Entity street;
+            string name = StationName(key, stop, pos, out custom, out street);
             var st = new Station
             {
                 Id = "s" + stations.Count.ToString(CultureInfo.InvariantCulture),
                 Name = string.IsNullOrEmpty(name) ? "Stop " + (stations.Count + 1) : name,
                 Pos = pos,
-                Outside = outside
+                Outside = outside,
+                Custom = custom,
+                Street = street
             };
             stations.Add(st);
             byEntity[key] = st;
@@ -347,10 +483,11 @@ namespace TransportPlus.Systems
         /// Oyunda iki yönlü bir hat A B C D C B şeklinde tek döngüdür. Dönüş noktalarını (öncesi ve sonrası aynı istasyon)
         /// bulup A B C D'ye indirger. Gerçek ring hatlarda dönüş noktası yoktur; onlar loop olarak kalır.
         /// </summary>
-        private static List<Station> Unfold(List<Station> seq, out bool loop)
+        private static List<int> UnfoldIdx(List<Station> seq, out bool loop)
         {
             int n = seq.Count;
-            if (n == 2) { loop = false; return new List<Station>(seq); }
+            var path = new List<int>();
+            if (n == 2) { loop = false; path.Add(0); path.Add(1); return path; }
 
             var turns = new List<int>();
             for (int i = 0; i < n; i++)
@@ -358,10 +495,9 @@ namespace TransportPlus.Systems
 
             if (turns.Count == 2)
             {
-                var path = new List<Station>();
                 for (int i = turns[0]; ; i = (i + 1) % n)
                 {
-                    path.Add(seq[i]);
+                    path.Add(i);
                     if (i == turns[1]) break;
                 }
                 loop = false;
@@ -369,12 +505,101 @@ namespace TransportPlus.Systems
             }
 
             loop = true;
-            return new List<Station>(seq);
+            for (int i = 0; i < n; i++) path.Add(i);
+            return path;
+        }
+
+        /// <summary>
+        /// İki yol noktası arasındaki gerçek güzergâh: aradaki her RouteSegment'in (i'den i+1'e) oyunun hat çizgisi için tuttuğu eğriler.
+        /// Okunamazsa iki uç arasında düz çizgi. Nokta sayısı sadeleştirilerek küçültülür.
+        /// </summary>
+        private List<float2> LegGeometry(Entity line, int from, int to, float2 a, float2 b)
+        {
+            var pts = new List<float2>();
+            if (m_EM.HasBuffer<RouteSegment>(line))
+            {
+                DynamicBuffer<RouteSegment> segs = m_EM.GetBuffer<RouteSegment>(line, true);
+                int n = segs.Length;
+                if (n > 0 && from >= 0 && to >= 0 && from < n && to < n)
+                {
+                    for (int i = from, guard = 0; i != to && guard <= n; i = (i + 1) % n, guard++)
+                    {
+                        Entity seg = segs[i].m_Segment;
+                        if (seg == Entity.Null || !m_EM.HasBuffer<CurveElement>(seg)) continue;
+                        DynamicBuffer<CurveElement> curves = m_EM.GetBuffer<CurveElement>(seg, true);
+                        for (int k = 0; k < curves.Length; k++) AddBezier(pts, curves[k].m_Curve, 6f);
+                    }
+                }
+            }
+            if (pts.Count < 2) { pts.Clear(); pts.Add(a); pts.Add(b); return pts; }
+            return Simplify(pts, 2.5f);
+        }
+
+        private static List<float2> Simplify(List<float2> pts, float tol)
+        {
+            var keep = new bool[pts.Count];
+            keep[0] = keep[pts.Count - 1] = true;
+            var stack = new Stack<int2>();
+            stack.Push(new int2(0, pts.Count - 1));
+            while (stack.Count > 0)
+            {
+                int2 r = stack.Pop();
+                float best = tol; int bi = -1;
+                for (int i = r.x + 1; i < r.y; i++)
+                {
+                    float d = DistToSegment(pts[i], pts[r.x], pts[r.y]);
+                    if (d > best) { best = d; bi = i; }
+                }
+                if (bi < 0) continue;
+                keep[bi] = true;
+                stack.Push(new int2(r.x, bi)); stack.Push(new int2(bi, r.y));
+            }
+            var outp = new List<float2>();
+            for (int i = 0; i < pts.Count; i++) if (keep[i]) outp.Add(pts[i]);
+            return outp;
         }
 
         // ---------------------------------------------------------------- aktarmalar
 
-        private struct Transfer { public Station A, B; public float Meters; }
+        private struct Transfer { public Station A, B; public float Meters; public bool User; }
+
+        /// <summary>
+        /// Oyuncunun elle eklediği (+) ya da kaldırdığı (-) aktarmalar. Biçim: "+x,z|x,z;-x,z|x,z". İstasyon 40 m içindeki en yakın istasyondur.
+        /// </summary>
+        private static void ApplyManualTransfers(List<Transfer> transfers, List<LineOut> lines, string manual)
+        {
+            if (string.IsNullOrEmpty(manual)) return;
+            var all = new List<Station>();
+            var seen = new HashSet<Station>();
+            foreach (LineOut l in lines) foreach (Station s in l.Stops) if (seen.Add(s)) all.Add(s);
+            foreach (string raw in manual.Split(';'))
+            {
+                if (raw.Length < 4) continue;
+                char op = raw[0];
+                string[] parts = raw.Substring(1).Split('|');
+                if (parts.Length != 2) continue;
+                Station a = Near(all, parts[0]), b = Near(all, parts[1]);
+                if (a == null || b == null || a == b) continue;
+                int at = transfers.FindIndex(t => (t.A == a && t.B == b) || (t.A == b && t.B == a));
+                if (op == '-') { if (at >= 0) transfers.RemoveAt(at); }
+                else if (op == '+' && at < 0) transfers.Add(new Transfer { A = a, B = b, Meters = math.distance(a.Pos.xz, b.Pos.xz), User = true });
+            }
+        }
+
+        private static Station Near(List<Station> all, string key)
+        {
+            string[] xz = key.Split(',');
+            if (xz.Length != 2) return null;
+            float x, z;
+            if (!float.TryParse(xz[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(xz[1], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) return null;
+            Station best = null; float bd = 40f;
+            foreach (Station s in all)
+            {
+                float d = math.distance(s.Pos.xz, new float2(x, z));
+                if (d < bd) { bd = d; best = s; }
+            }
+            return best;
+        }
 
         /// <summary>
         /// Ortak hattı olmayan, birbirine transferDistance'tan yakın istasyon çiftleri (ör. tren istasyonu + yanındaki metro).
@@ -706,6 +931,7 @@ namespace TransportPlus.Systems
                 if (!first) sb.Append(',');
                 first = false;
                 sb.Append("{\"id\":").Append(Str(s.Id))
+                  .Append(",\"k\":").Append(Str(Int(s.Pos.x) + "," + Int(s.Pos.z)))
                   .Append(",\"name\":").Append(Str(s.Name))
                   .Append(",\"x\":").Append(Num(s.Pos.x))
                   .Append(",\"y\":").Append(Num(s.Pos.y))
@@ -729,7 +955,25 @@ namespace TransportPlus.Systems
                     if (k > 0) sb.Append(',');
                     sb.Append(Str(l.Stops[k].Id));
                 }
-                sb.Append("]}");
+                sb.Append(']');
+                if (l.Geo != null)
+                {
+                    sb.Append(",\"geo\":[");
+                    for (int k = 0; k < l.Geo.Count; k++)
+                    {
+                        if (k > 0) sb.Append(',');
+                        sb.Append('[');
+                        List<float2> g = l.Geo[k];
+                        for (int j = 0; j < g.Count; j++)
+                        {
+                            if (j > 0) sb.Append(',');
+                            sb.Append(Int(g[j].x)).Append(',').Append(Int(g[j].y));
+                        }
+                        sb.Append(']');
+                    }
+                    sb.Append(']');
+                }
+                sb.Append('}');
             }
             sb.Append("]");
             if (transfers != null && transfers.Count > 0)
@@ -739,7 +983,7 @@ namespace TransportPlus.Systems
                 {
                     if (i > 0) sb.Append(',');
                     sb.Append("{\"a\":").Append(Str(transfers[i].A.Id)).Append(",\"b\":").Append(Str(transfers[i].B.Id))
-                      .Append(",\"m\":").Append(Num(transfers[i].Meters)).Append('}');
+                      .Append(",\"m\":").Append(Num(transfers[i].Meters)).Append(transfers[i].User ? ",\"u\":1}" : "}");
                 }
                 sb.Append(']');
             }

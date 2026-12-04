@@ -36,15 +36,29 @@ const TOPICS: Topic[] = [
       { p: T("Metro, train, tram and ferry lines are drawn like a real transit map, each in its own colour with its line badge. The map refreshes by itself when you add, remove or recolour lines.",
              "Metro, tren, tramvay ve vapur hatları gerçek bir ulaşım haritası gibi, her biri kendi rengi ve hat rozetiyle çizilir. Hat ekleyince, silince ya da rengini değiştirince harita kendiliğinden yenilenir.") },
       { list: [
-        T("Schematic: 45° lines and tidy spacing, lines keep their real order. Geographic: lines where they really are.", "Şematik: 45° çizgiler, düzenli aralıklar, hatlar gerçek sıralarını korur. Coğrafi: hatlar gerçekte oldukları yerde."),
+        T("Schematic: like a station wall map. Lines run straight at 0°, 45° or 90°, stops are evenly spaced, lines on the same track sit side by side, and an express line runs next to the local one instead of cutting across.", "Şematik: istasyon duvarındaki haritalar gibi. Hatlar 0°, 45° ya da 90° düz gider, duraklar eşit aralıklıdır, aynı rayı kullanan hatlar yan yana durur; ekspres hat kestirme yapmaz, normal hattın yanında gider."),
+        T("Geographic: every line follows its real track or road, not a straight line between stops. Lines sharing a track or road are drawn side by side.", "Coğrafi: her hat duraklar arasında kuş uçuşu değil, gerçek rayını ya da yolunu izler. Aynı rayı ya da yolu kullanan hatlar yan yana çizilir."),
+        T("Theme: Istanbul, London, Paris, New York or Dark. Each has its own colours, stop and interchange symbols and line widths. New York opens in the geographic view, like its real map. The saved image uses the theme you picked.", "Tema: İstanbul, Londra, Paris, New York ya da Koyu. Her birinin kendi renkleri, durak ve aktarma simgeleri ve çizgi kalınlıkları var. New York, gerçek haritası gibi coğrafi görünümde açılır. Kaydedilen resim seçtiğin temayla çizilir."),
         T("Line list (left): click a line type or a line to show or hide it. Bus lines are off by default.", "Hat listesi (solda): tür ya da hat adına tıklayıp göster / gizle. Otobüs hatları baştan kapalıdır."),
         T("Names: Auto hides names that would overlap and shows more as you zoom in; On shows all; Off hides them.", "Adlar: Otomatik üst üste binecekleri gizler, yakınlaştıkça daha çoğunu gösterir; Açık hepsini, Kapalı hiçbirini göstermez."),
         T("Click a station to see its lines and transfers, then Show in city to fly there.", "Bir istasyona tıkla: hatlarını ve aktarmalarını gör, Şehirde göster ile kamerayı oraya götür."),
         T("Mouse wheel zooms, dragging moves the map.", "Fare tekerleği yakınlaştırır, sürüklemek haritayı kaydırır."),
-        T("Save image: PNG or SVG, light or dark, with the line legend. Files go to the Transport+ folder next to the game's Logs folder.", "Resim kaydet: PNG ya da SVG, açık ya da koyu, hat lejantıyla. Dosyalar oyunun Logs klasörünün yanındaki Transport+ klasörüne gider."),
+        T("Save image: PNG or SVG, in the current theme, with the line legend. Files go to the Transport+ folder next to the game's Logs folder.", "Resim kaydet: PNG ya da SVG, seçili temayla, hat lejantıyla. Dosyalar oyunun Logs klasörünün yanındaki Transport+ klasörüne gider."),
       ] },
       { tip: T("A line is missing? The note under the line list says how many lines were found and why any were left out. Please include it in bug reports.",
                "Bir hat görünmüyor mu? Hat listesinin altındaki not kaç hat bulunduğunu ve hangilerinin neden atlandığını yazar. Hata bildirirken bunu da ekle.") },
+    ]
+  },
+  {
+    id: "transfers", title: T("Transfers and transfer discount", "Aktarmalar ve aktarma indirimi"), tab: "net", blocks: [
+      { p: T("Stops of different lines within walking distance are joined as transfers automatically (Options: transfer link distance). On the schematic map a transfer is drawn as one interchange.",
+             "Yürüme mesafesindeki farklı hat durakları otomatik olarak aktarma sayılır (Seçenekler: aktarma bağlantı mesafesi). Şematik haritada aktarma tek bir aktarma istasyonu olarak çizilir.") },
+      { list: [
+        T("Click a stop, then Add a transfer: nearby stops of other lines (up to 600 m) are listed; Add marks one as a transfer.", "Bir durağa tıkla, sonra Aktarma ekle: yakındaki (600 m'ye kadar) başka hatların durakları listelenir; Ekle birini aktarma olarak işaretler."),
+        T("Remove takes a transfer away, also an automatic one. Your changes are kept in the mod settings and work in every save of that city.", "Kaldır bir aktarmayı siler, otomatik olanı da. Değişikliklerin mod ayarlarında saklanır, o şehrin her kaydında geçerlidir."),
+        T("Transfer discount (Lines tab, at the top): passengers who leave one line and board another within the set time get the chosen percentage of the second ticket back. The difference comes out of the city's ticket income.", "Aktarma indirimi (Hatlar sekmesinin üstünde): bir hattan inip ayarlanan süre içinde başka bir hatta binen yolcu ikinci biletinin seçilen yüzdesini geri alır. Fark şehrin bilet gelirinden düşer."),
+        T("Changing to another vehicle of the same line does not count as a transfer. 0 % turns the discount off.", "Aynı hattın başka bir aracına geçmek aktarma sayılmaz. %0 indirimi kapatır."),
+      ] },
     ]
   },
   {
