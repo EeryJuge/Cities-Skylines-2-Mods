@@ -277,17 +277,18 @@
         "trigger": "toggle"
       },
       "shortcut": "Alt+P",
-      "paradoxId": null,
+      "paradoxId": 171846,
       "github": "",
       "forum": "",
       "log": "Prospectus.Mod.log",
       "uiTag": "",
-      "status": "soon",
+      "status": "released",
       "latest": "0.1.0",
       "tags": [
         "Code Mod",
         "Visual"
-      ]
+      ],
+      "requires": "cities"
     },
     {
       "id": "theme",
@@ -423,6 +424,20 @@
     }
   ],
   "news": [
+    {
+      "date": "2026-12-12",
+      "mod": "prospectus",
+      "tag": "release",
+      "title": {
+        "en": "Prospectus is out",
+        "tr": "Prospectus yayında"
+      },
+      "body": {
+        "en": "A photo-realistic look mod with its own Lumina-style panel: presets, .cube LUTs, filmic colors, sky, sun, time of day and lens effects. Open it from the Cities+ catalog or with Alt+P. Needs Cities+.",
+        "tr": "Kendi Lumina tarzı paneli olan foto gerçekçi görünüm modu: hazır ayarlar, .cube LUT'lar, film tonlu renkler, gökyüzü, güneş, günün saati ve lens efektleri. Cities+ katalogundan ya da Alt+P ile açılır. Cities+ gerektirir."
+      },
+      "link": "https://mods.paradoxplaza.com/mods/171846/Windows"
+    },
     {
       "date": "2026-12-12",
       "mod": "cities",
