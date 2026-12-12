@@ -1,0 +1,929 @@
+{
+  "version": 1,
+  "updated": "2026-12-12",
+  "links": {
+    "discord": "https://discord.gg/X7U5CkqRu6",
+    "github": "https://github.com/EeryJuge/Cities-Skylines-2-Mods",
+    "donate": ""
+  },
+  "categories": [
+    {
+      "id": "mod",
+      "name": {
+        "en": "Mods",
+        "tr": "Modlar"
+      }
+    },
+    {
+      "id": "addon",
+      "name": {
+        "en": "Add-ons",
+        "tr": "Eklentiler"
+      }
+    },
+    {
+      "id": "asset",
+      "name": {
+        "en": "Assets",
+        "tr": "Assetler"
+      }
+    }
+  ],
+  "mods": [
+    {
+      "id": "road",
+      "name": "Road+",
+      "full": "Road+ by Raggend",
+      "category": "mod",
+      "color": "#4f8fe0",
+      "icon": "road",
+      "thumb": "road",
+      "tagline": {
+        "en": "Transport Fever style road drawing",
+        "tr": "Transport Fever tarzı yol çizme"
+      },
+      "description": {
+        "en": "Draw roads with Terrain, Flat and Slope modes and fixed grades, connect two nodes (straight, smooth, arc, spiral) and level or slope existing roads. Works with Anarchy, Road Builder and asset roads.",
+        "tr": "Arazi, Düz ve Eğimli modlar ve sabit eğimlerle yol çiz, iki node'u bağla (düz, yumuşak, yay, spiral), mevcut yolları düzle ya da eğim ver. Anarchy, Road Builder ve asset yollarıyla çalışır."
+      },
+      "assemblies": [
+        "TF2YolAraci"
+      ],
+      "open": {
+        "group": "roadPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Shift+R",
+      "paradoxId": 166280,
+      "github": "https://github.com/EeryJuge/Cities-Skylines-2-Mods/tree/main/Road-Plus",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/new-mod-project-for-playing-cities-skylines-2-with-transport-fever-3-mechanics.1948553/",
+      "log": "TF2YolAraci.Mod.log",
+      "uiTag": "[Road+]",
+      "status": "released",
+      "latest": "0.2",
+      "tags": [
+        "Code Mod",
+        "Tools"
+      ],
+      "button": "RoadPlus-icon.svg"
+    },
+    {
+      "id": "transport",
+      "name": "Transport+",
+      "full": "Transport+ by Raggend",
+      "category": "mod",
+      "color": "#d6457a",
+      "icon": "transport",
+      "thumb": "transport",
+      "tagline": {
+        "en": "Metro map and line manager",
+        "tr": "Metro haritası ve hat yönetimi"
+      },
+      "description": {
+        "en": "A real metro-style map of your network (schematic or geographic), routes drawn on the city, departure control, transfer discount, bus LED destination signs, and one panel for every line, taxi and intercity bus.",
+        "tr": "Ağının gerçek bir haritası (şematik veya coğrafi), şehrin üstünde çizilen güzergahlar, kalkış kontrolü, aktarma indirimi, otobüs LED tabelaları ve her hat, taksi ve şehirlerarası otobüs için tek panel."
+      },
+      "assemblies": [
+        "TransportPlus"
+      ],
+      "open": {
+        "group": "transportPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Shift+T",
+      "paradoxId": 166323,
+      "github": "https://github.com/EeryJuge/Cities-Skylines-2-Mods/tree/main/Transport-Plus",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/metro-and-train-mapping-in-cities-skylines-2.1948622/",
+      "log": "TransportPlus.Mod.log",
+      "uiTag": "[Transport+]",
+      "status": "released",
+      "latest": "0.5",
+      "tags": [
+        "Code Mod",
+        "Transportation",
+        "UI"
+      ],
+      "button": "TransportPlus-icon.svg"
+    },
+    {
+      "id": "terrain",
+      "name": "Terrain+",
+      "full": "Terrain+ by Raggend",
+      "category": "mod",
+      "color": "#3f9e6b",
+      "icon": "terrain",
+      "thumb": "terrain",
+      "tagline": {
+        "en": "Shape terrain like drawing a district",
+        "tr": "Araziyi district çizer gibi şekillendir"
+      },
+      "description": {
+        "en": "Click points instead of brushing: flat surfaces at an exact height with walls, embankments or soft edges, raise or lower whole areas, with snapping.",
+        "tr": "Fırça yerine nokta koy: tam yükseklikte düz yüzeyler (dik duvar, şev ya da yumuşak kenar), alanların tamamını yükselt ya da alçalt, snapping ile."
+      },
+      "assemblies": [
+        "TerrainPlus"
+      ],
+      "open": {
+        "group": "terrainPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Shift+P",
+      "paradoxId": 169993,
+      "github": "",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/new-mod-project-for-playing-cities-skylines-2-with-transport-fever-3-mechanics.1948553/",
+      "log": "TerrainPlus.Mod.log",
+      "uiTag": "[Terrain+]",
+      "status": "released",
+      "latest": "0.2.1",
+      "tags": [
+        "Code Mod",
+        "Tools"
+      ],
+      "button": "TerrainPlus-icon.svg"
+    },
+    {
+      "id": "demand",
+      "name": "Demand+",
+      "full": "Demand+ by Raggend",
+      "category": "mod",
+      "color": "#e0a43a",
+      "icon": "demand",
+      "thumb": "demand",
+      "latest": "0.1.1",
+      "tagline": {
+        "en": "Adjustable demand",
+        "tr": "Ayarlanabilir talep"
+      },
+      "description": {
+        "en": "Like Infinite Demand, but every demand type has its own slider from 0 to ∞, with Game, Minimum and Fixed modes and quick presets.",
+        "tr": "Infinite Demand gibi, ama her talep türünün 0'dan ∞'a kendi kaydırıcısı var; Oyun, En az ve Sabit kipleri ve hazır ayarlarla."
+      },
+      "assemblies": [
+        "DemandPlus"
+      ],
+      "open": {
+        "group": "demandPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Shift+Y",
+      "paradoxId": 167560,
+      "github": "",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/demand-demand-controller-mod-for-cities-skylines-2.1949998/",
+      "log": "DemandPlus.Mod.log",
+      "uiTag": "[Demand+]",
+      "status": "released",
+      "tags": [
+        "Code Mod",
+        "Simulation"
+      ],
+      "button": "DemandPlus-icon.svg"
+    },
+    {
+      "id": "signs",
+      "name": "Signs+",
+      "full": "Signs+ [ALPHA]",
+      "category": "mod",
+      "color": "#2e8b57",
+      "icon": "signs",
+      "thumb": "signs",
+      "tagline": {
+        "en": "Canva-style road sign editor",
+        "tr": "Canva tarzı trafik levhası editörü"
+      },
+      "description": {
+        "en": "Write your own text and symbols on motorway, highway, tourist and border signs, right in the city. Türkiye signs come with the main pack; US signs arrive as a separate pack (requiring Signs+ and Signs+ Asset Pack), with German signs later.",
+        "tr": "Otoyol, karayolu, turistik ve sınır levhalarına kendi yazını ve sembollerini doğrudan şehirde yaz. Türkiye levhaları ana paketle gelir; ABD levhaları ayrı paket (Signs+ ve Signs+ Asset Pack gerektirir) olarak, Alman levhaları daha sonra eklenir."
+      },
+      "assemblies": [
+        "SignsPlus"
+      ],
+      "open": {
+        "group": "signsPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Shift+L",
+      "paradoxId": 168437,
+      "github": "https://github.com/EeryJuge/Cities-Skylines-2-Mods/tree/main/Signs-Plus",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/signs-mod-alpha.1951092/",
+      "log": "SignsPlus.Mod.log",
+      "uiTag": "[Signs+]",
+      "status": "alpha",
+      "latest": "0.0.4",
+      "tags": [
+        "Code Mod",
+        "Props",
+        "Tools"
+      ]
+    },
+    {
+      "id": "interchange",
+      "name": "Interchange Builder",
+      "full": "Road+ Interchange Builder",
+      "category": "addon",
+      "color": "#4f8fe0",
+      "icon": "interchange",
+      "thumb": "interchange",
+      "requires": "road",
+      "tagline": {
+        "en": "Automatic interchanges for Road+",
+        "tr": "Road+ için otomatik kavşaklar"
+      },
+      "description": {
+        "en": "Select an area and the roads to connect, pick an interchange type (or Custom) and it is built for you. Runs inside the Road+ panel and needs Road+.",
+        "tr": "Bir alan ve bağlanacak yolları seç, kavşak türünü (ya da Custom'ı) seç, kavşak kendiliğinden kurulsun. Road+ panelinde çalışır, Road+ gerekir."
+      },
+      "assemblies": [
+        "RoadPlusInterchange"
+      ],
+      "open": {
+        "group": "roadPlus",
+        "trigger": "toggle"
+      },
+      "shortcut": "",
+      "paradoxId": null,
+      "github": "",
+      "forum": "",
+      "log": "RoadPlusInterchange.Mod.log",
+      "uiTag": "",
+      "status": "soon",
+      "latest": "0.1",
+      "tags": [
+        "Code Mod",
+        "Tools"
+      ]
+    },
+    {
+      "id": "prospectus",
+      "name": "Prospectus",
+      "full": "Prospectus by Raggend",
+      "category": "mod",
+      "color": "#e0a94f",
+      "icon": "cities",
+      "thumb": "prospectus",
+      "tagline": {
+        "en": "Photo-realistic look with filmic colors and .cube LUTs",
+        "tr": "Film tonlu renkler ve .cube LUT'larla foto gerçekçi görünüm"
+      },
+      "description": {
+        "en": "A photo-realistic look mod with its own Lumina-style panel: presets, your own .cube LUTs, filmic tone curve, white balance, sky, sun, time of day, shadows, haze and lens effects. Open it here or with Alt+P.",
+        "tr": "Kendi Lumina tarzı paneli olan foto gerçekçi görünüm modu: hazır ayarlar, kendi .cube LUT dosyaların, film ton eğrisi, beyaz dengesi, gökyüzü, güneş, günün saati, gölgeler, pus ve lens efektleri. Buradan ya da Alt+P ile açılır."
+      },
+      "assemblies": [
+        "Prospectus"
+      ],
+      "open": {
+        "group": "prospectus",
+        "trigger": "toggle"
+      },
+      "shortcut": "Alt+P",
+      "paradoxId": null,
+      "github": "",
+      "forum": "",
+      "log": "Prospectus.Mod.log",
+      "uiTag": "",
+      "status": "soon",
+      "latest": "0.1.0",
+      "tags": [
+        "Code Mod",
+        "Visual"
+      ]
+    },
+    {
+      "id": "theme",
+      "name": "Better Theme Addon",
+      "full": "Cities+ Better Theme Addon",
+      "category": "addon",
+      "color": "#2b9eb3",
+      "icon": "cities",
+      "thumb": "cities",
+      "requires": "cities",
+      "tagline": {
+        "en": "Vibrant colors, realistic water and LOD controls",
+        "tr": "Canlı renkler, gerçekçi su ve LOD ayarları"
+      },
+      "description": {
+        "en": "Adds a custom HDRP color grade, shallow-to-deep water rendering and LOD/memory budget sliders in Options → Theme+.",
+        "tr": "Seçenekler → Theme+ altına özel HDRP renk ayarı, sığlığa göre derin su görünümü ve LOD/bellek ayarları ekler."
+      },
+      "assemblies": [
+        "ThemePlus"
+      ],
+      "open": null,
+      "shortcut": "",
+      "paradoxId": null,
+      "github": "",
+      "forum": "",
+      "log": "ThemePlus.Mod.log",
+      "uiTag": "",
+      "status": "soon",
+      "latest": "0.1.4",
+      "tags": [
+        "Code Mod",
+        "Visual"
+      ]
+    },
+    {
+      "id": "signs-pack",
+      "name": "Signs+ Asset Pack",
+      "full": "Signs+ Asset Pack",
+      "category": "asset",
+      "color": "#2e8b57",
+      "icon": "pack",
+      "thumb": "signs-pack",
+      "bundled": true,
+      "requires": "signs",
+      "tagline": {
+        "en": "Sign and mast models for Signs+",
+        "tr": "Signs+ için levha ve direk modelleri"
+      },
+      "description": {
+        "en": "The sign models Signs+ writes on. It is installed together with Signs+ as a dependency.",
+        "tr": "Signs+'ın üzerine yazdığı levha modelleri. Signs+ ile birlikte bağımlılık olarak kurulur."
+      },
+      "assemblies": [],
+      "open": null,
+      "shortcut": "",
+      "paradoxId": 168436,
+      "github": "",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/signs-mod-alpha.1951092/",
+      "log": "",
+      "uiTag": "",
+      "status": "released",
+      "tags": [
+        "Assets",
+        "Props"
+      ]
+    },
+    {
+      "id": "signs-us",
+      "name": "Signs+ US Sign Pack",
+      "full": "Signs+ US Sign Pack",
+      "category": "asset",
+      "color": "#2e8b57",
+      "icon": "pack",
+      "thumb": "signs-us",
+      "bundled": false,
+      "requires": [
+        "signs",
+        "signs-pack"
+      ],
+      "tagline": {
+        "en": "American sign models & MUTCD signs (needs Signs+ & Asset Pack)",
+        "tr": "Amerikan levha modelleri ve MUTCD işaretleri (Signs+ ve Asset Pack gerekir)"
+      },
+      "description": {
+        "en": "A separate mod adding five American sign structures (truss gantry, cantilever, roadside, U-channel post, corner street post) and MUTCD signs. Requires both Signs+ [ALPHA] and Signs+ Asset Pack.",
+        "tr": "Beş Amerikan levha yapısı (kafes gantry, konsol, yol kenarı, U direk, köşe sokak tabelası) ve MUTCD işaretlerini ekleyen ayrı mod. Hem Signs+ [ALPHA] hem de Signs+ Asset Pack zorunludur."
+      },
+      "assemblies": [],
+      "open": null,
+      "shortcut": "",
+      "paradoxId": null,
+      "github": "",
+      "forum": "https://forum.paradoxplaza.com/forum/threads/signs-mod-alpha.1951092/",
+      "log": "",
+      "uiTag": "",
+      "status": "soon",
+      "tags": [
+        "Assets",
+        "Props"
+      ]
+    },
+    {
+      "id": "signs-de",
+      "name": "German signs",
+      "full": "Signs+ German signs",
+      "category": "asset",
+      "color": "#c9a227",
+      "icon": "signs",
+      "thumb": "signs-de",
+      "requires": "signs",
+      "tagline": {
+        "en": "German motorway and road signs for Signs+",
+        "tr": "Signs+ için Alman otoyol ve yol levhaları"
+      },
+      "description": {
+        "en": "An upcoming European country pack for Signs+.",
+        "tr": "Signs+ için yakında gelecek Avrupa ülke paketi."
+      },
+      "assemblies": [],
+      "open": null,
+      "shortcut": "",
+      "paradoxId": null,
+      "github": "",
+      "forum": "",
+      "log": "",
+      "uiTag": "",
+      "status": "soon",
+      "tags": [
+        "Assets",
+        "Props"
+      ]
+    }
+  ],
+  "news": [
+    {
+      "date": "2026-12-12",
+      "mod": "cities",
+      "tag": "update",
+      "title": {
+        "en": "Cities+ 0.1.2: works with local mod copies",
+        "tr": "Cities+ 0.1.2: yerel mod kopyalarıyla çalışır"
+      },
+      "body": {
+        "en": "Cities+ now recognises mods loaded from your local Mods folder, warns when a local copy has only its UI file and no DLL (its button would do nothing), and no longer hides the other mod buttons when its own code is not loaded. Prospectus, a photo-realistic look mod, is coming soon.",
+        "tr": "Cities+ artık yerel Mods klasöründen yüklenen modları tanıyor, yerel bir kopyada yalnızca arayüz dosyası olup DLL olmadığında uyarıyor (düğmesi bir şey yapmazdı) ve kendi kodu yüklenmediğinde diğer modların düğmelerini gizlemiyor. Foto gerçekçi görünüm modu Prospectus yakında."
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "mod": "cities",
+      "tag": "update",
+      "title": {
+        "en": "Game 1.7.0f1 updates for Cities+, Demand+ and Terrain+",
+        "tr": "Cities+, Demand+ ve Terrain+ için oyun 1.7.0f1 güncellemeleri"
+      },
+      "body": {
+        "en": "Cities+ 0.1.1, Demand+ 0.1.1 and Terrain+ 0.2.1 are rebuilt and live for Cities: Skylines II 1.7.0f1.",
+        "tr": "Cities+ 0.1.1, Demand+ 0.1.1 ve Terrain+ 0.2.1 oyun 1.7.0f1 için yeniden derlenip yayınlandı."
+      }
+    },
+    {
+      "date": "2026-12-04",
+      "mod": "transport",
+      "tag": "release",
+      "title": {
+        "en": "Transport+ 0.5 is out",
+        "tr": "Transport+ 0.5 yayında"
+      },
+      "body": {
+        "en": "City-wide route view in the Lines tab, departure control (even spacing and timetable), 5 map themes, station exits, transfer discount, CableCars support and game 1.7 compatibility.",
+        "tr": "Hatlar sekmesinde şehir üstü rota görünümü, kalkış kontrolü (düzenli aralık ve tarife), 5 harita teması, istasyon çıkışları, aktarma indirimi, CableCars desteği ve oyun 1.7 uyumu."
+      },
+      "link": "https://mods.paradoxplaza.com/mods/166323/Windows"
+    },
+    {
+      "date": "2026-12-04",
+      "mod": "signs",
+      "tag": "soon",
+      "title": {
+        "en": "Signs+ US Sign Pack coming as a separate pack",
+        "tr": "Signs+ US Sign Pack ayrı paket olarak geliyor"
+      },
+      "body": {
+        "en": "Five American sign structures, Interstate / US / State Route shields and 31 MUTCD signs will be published as their own mod (requires both Signs+ [ALPHA] and Signs+ Asset Pack).",
+        "tr": "Beş Amerikan levha yapısı, Interstate / US / State Route kalkanları ve 31 MUTCD işareti ayrı bir mod olarak yayınlanacak (hem Signs+ [ALPHA] hem Signs+ Asset Pack zorunludur)."
+      }
+    },
+    {
+      "date": "2026-11-28",
+      "mod": "cities",
+      "tag": "new",
+      "title": {
+        "en": "Cities+ is here",
+        "tr": "Cities+ yayında"
+      },
+      "body": {
+        "en": "One place for all Raggend mods: open them, read the news, find answers to common problems and send feedback straight to the developer.",
+        "tr": "Bütün Raggend modları tek yerde: modları aç, haberleri oku, sık karşılaşılan sorunların çözümünü bul ve geri bildirimini doğrudan geliştiriciye gönder."
+      },
+      "link": "https://mods.paradoxplaza.com/mods/170031/Windows"
+    },
+    {
+      "date": "2026-11-28",
+      "mod": "terrain",
+      "tag": "release",
+      "title": {
+        "en": "Terrain+ 0.2 is on Paradox Mods",
+        "tr": "Terrain+ 0.2 Paradox Mods'ta"
+      },
+      "body": {
+        "en": "Shape terrain by placing points like a district: flat surfaces at the height of the first point, walls, embankments or soft edges, whole areas raised or lowered, and snapping. Open it with Shift+P.",
+        "tr": "Araziyi district çizer gibi nokta koyarak şekillendir: ilk noktanın yüksekliğinde düz yüzeyler, dik duvar, şev ya da yumuşak kenar, alanları toptan yükseltme ve snapping. Shift+P ile açılır."
+      }
+    },
+    {
+      "date": "2026-11-27",
+      "mod": "transport",
+      "tag": "release",
+      "title": {
+        "en": "Transport+ 0.4: LED destination signs and Wiki tab",
+        "tr": "Transport+ 0.4: LED hat tabelaları ve Wiki sekmesi"
+      },
+      "body": {
+        "en": "Buses show their line code and destination on LED signs, a Wiki tab explains every feature, and the menu loads more safely in large playsets.",
+        "tr": "Otobüsler hat numarasını ve gidiş yönünü LED tabelada gösterir, Wiki sekmesi bütün özellikleri anlatır ve menü büyük oyun setlerinde daha güvenli yüklenir."
+      }
+    },
+    {
+      "date": "2026-11-22",
+      "mod": "transport",
+      "tag": "release",
+      "title": {
+        "en": "Transport+ 0.3: lines on the city",
+        "tr": "Transport+ 0.3: hatlar şehrin üstünde"
+      },
+      "body": {
+        "en": "Routes drawn on the city like a traffic view, line settings (ticket, vehicles, day / night), vehicle models for every line type, stop statistics, a Taxi tab and intercity buses.",
+        "tr": "Trafik görünümü gibi şehrin üstünde çizilen güzergahlar, hat ayarları (bilet, araç sayısı, gece / gündüz), her hat türünde araç modeli, durak istatistikleri, Taksi sekmesi ve şehirlerarası otobüsler."
+      }
+    },
+    {
+      "date": "2026-11-21",
+      "mod": "road",
+      "tag": "soon",
+      "title": {
+        "en": "Coming to Road+: Interchange Builder",
+        "tr": "Road+'a geliyor: Interchange Builder"
+      },
+      "body": {
+        "en": "Road+ 0.3 brings a top-left button, snapping and height control in Flat mode. The Interchange Builder add-on builds whole interchanges from a selected area.",
+        "tr": "Road+ 0.3 sol üst düğmesi, snapping ve Düz modda yükseklik ayarı getiriyor. Interchange Builder eklentisi seçilen alandan bütün bir kavşak kuruyor."
+      }
+    },
+    {
+      "date": "2026-11-21",
+      "mod": "signs",
+      "tag": "release",
+      "title": {
+        "en": "Signs+ [ALPHA] released",
+        "tr": "Signs+ [ALPHA] yayında"
+      },
+      "body": {
+        "en": "Edit road signs in the city with your own text, symbols and arrows. The sign models come in the Signs+ Asset Pack. German signs are coming soon.",
+        "tr": "Trafik levhalarını şehirde kendi yazın, sembollerin ve oklarınla düzenle. Levha modelleri Signs+ Asset Pack'te. Alman levhaları yakında."
+      }
+    },
+    {
+      "date": "2026-11-14",
+      "mod": "road",
+      "tag": "release",
+      "title": {
+        "en": "Road+ 0.2: Connect and Slope",
+        "tr": "Road+ 0.2: Connect ve Slope"
+      },
+      "body": {
+        "en": "Connect two nodes straight, smooth, as an arc or a spiral, and level or slope existing roads. Works with Anarchy and Road Builder.",
+        "tr": "İki node'u düz, yumuşak, yay ya da spiral olarak bağla, mevcut yolları düzle ya da eğim ver. Anarchy ve Road Builder ile çalışır."
+      }
+    },
+    {
+      "date": "2026-11-14",
+      "mod": "demand",
+      "tag": "release",
+      "title": {
+        "en": "Demand+ is on Paradox Mods",
+        "tr": "Demand+ Paradox Mods'ta"
+      },
+      "body": {
+        "en": "Set every demand type yourself, from none to infinite, or let the game decide. Open it with Shift+Y.",
+        "tr": "Her talep türünü kendin ayarla, sıfırdan sonsuza, ya da oyuna bırak. Shift+Y ile açılır."
+      }
+    }
+  ],
+  "faq": [
+    {
+      "mod": "general",
+      "q": {
+        "en": "Do I still need to install the other mods?",
+        "tr": "Diğer modları yine de kurmam gerekiyor mu?"
+      },
+      "a": {
+        "en": "Yes. Cities+ is the hub: it opens the Raggend mods you have and links to the ones you don't. Subscribe to each mod on Paradox Mods and enable it in your playset.",
+        "tr": "Evet. Cities+ bir merkez: kurulu Raggend modlarını açar, olmayanlara bağlantı verir. Her modu Paradox Mods'tan ayrıca ekleyip oyun setinde etkinleştir."
+      }
+    },
+    {
+      "mod": "general",
+      "q": {
+        "en": "A mod says \"Not installed\" but I subscribed to it",
+        "tr": "Bir mod \"Kurulu değil\" diyor ama ekledim"
+      },
+      "a": {
+        "en": "Make sure it is enabled in your active playset, then restart the game (mods load only at startup). If it still shows, the mod failed to load: check its log file (see the next question) and send it with the Feedback tab.",
+        "tr": "Etkin oyun setinde açık olduğundan emin ol ve oyunu yeniden başlat (modlar yalnızca açılışta yüklenir). Hâlâ görünüyorsa mod yüklenememiştir: günlük dosyasına bak (sonraki soru) ve Geri bildirim sekmesinden gönder."
+      }
+    },
+    {
+      "mod": "general",
+      "q": {
+        "en": "Where are the log files?",
+        "tr": "Günlük (log) dosyaları nerede?"
+      },
+      "a": {
+        "en": "In %USERPROFILE%\\AppData\\LocalLow\\Colossal Order\\Cities Skylines II\\Logs. Each mod writes <name>.Mod.log (Road+ is TF2YolAraci.Mod.log); window problems are in UI.log. The Feedback tab can attach the error lines for you.",
+        "tr": "%USERPROFILE%\\AppData\\LocalLow\\Colossal Order\\Cities Skylines II\\Logs klasöründe. Her mod <ad>.Mod.log yazar (Road+ için TF2YolAraci.Mod.log); pencere sorunları UI.log'da. Geri bildirim sekmesi hata satırlarını senin yerine ekleyebilir."
+      }
+    },
+    {
+      "mod": "general",
+      "q": {
+        "en": "Which shortcuts do the mods use?",
+        "tr": "Modlar hangi kısayolları kullanıyor?"
+      },
+      "a": {
+        "en": "Cities+ Shift+C, Road+ Shift+R, Transport+ Shift+T, Terrain+ Shift+P, Demand+ Shift+Y, Signs+ Shift+L. If one clashes with another mod, change it in Options → the mod's name → Key bindings.",
+        "tr": "Cities+ Shift+C, Road+ Shift+R, Transport+ Shift+T, Terrain+ Shift+P, Demand+ Shift+Y, Signs+ Shift+L. Başka bir modla çakışırsa Seçenekler → modun adı → Tuşlar'dan değiştir."
+      }
+    },
+    {
+      "mod": "general",
+      "q": {
+        "en": "Open does nothing",
+        "tr": "Aç düğmesi bir şey yapmıyor"
+      },
+      "a": {
+        "en": "The mod is probably older than Cities+ expects. Let Paradox Mods update it (or restart the game), then try its own shortcut. If UI.log says \"has no handler\", send it with the Feedback tab.",
+        "tr": "Mod büyük ihtimalle Cities+'ın beklediğinden eski. Paradox Mods'un güncellemesine izin ver (ya da oyunu yeniden başlat), sonra modun kendi kısayolunu dene. UI.log'da \"has no handler\" yazıyorsa Geri bildirim sekmesinden gönder."
+      }
+    },
+    {
+      "mod": "general",
+      "q": {
+        "en": "Does Cities+ send anything about me?",
+        "tr": "Cities+ benim hakkımda bir şey gönderiyor mu?"
+      },
+      "a": {
+        "en": "No. It only downloads this news list from GitHub (you can turn that off in Options → Cities+). Feedback is sent only when you press Send, and only what is shown in the form, plus the game version and which Raggend mods you use. Your Windows user name is removed from log lines.",
+        "tr": "Hayır. Yalnızca bu haber listesini GitHub'dan indirir (Seçenekler → Cities+'tan kapatabilirsin). Geri bildirim yalnızca Gönder'e basınca gider: formda görünenler, oyun sürümü ve hangi Raggend modlarını kullandığın. Günlük satırlarındaki Windows kullanıcı adın silinir."
+      }
+    },
+    {
+      "mod": "road",
+      "q": {
+        "en": "How do I raise or lower a road while drawing?",
+        "tr": "Çizerken yolu nasıl yükseltip alçaltırım?"
+      },
+      "a": {
+        "en": "Page Up / Page Down raise the end point; the start stays where it is. In Flat mode, starting from a free point lifts the whole road and keeps it level.",
+        "tr": "Page Up / Page Down bitiş noktasını yükseltir, başlangıç yerinde kalır. Düz modda boş bir noktadan başlarsan bütün yol yükselir ve düz kalır."
+      }
+    },
+    {
+      "mod": "road",
+      "q": {
+        "en": "Does Road+ work with Anarchy and Road Builder?",
+        "tr": "Road+ Anarchy ve Road Builder ile çalışıyor mu?"
+      },
+      "a": {
+        "en": "Yes. Road+ follows Anarchy when it is on, and Road Builder and asset roads can be drawn like any other road.",
+        "tr": "Evet. Anarchy açıkken Road+ ona uyar; Road Builder ve asset yolları da diğer yollar gibi çizilir."
+      }
+    },
+    {
+      "mod": "road",
+      "q": {
+        "en": "The road snaps where I don't want it to",
+        "tr": "Yol istemediğim yere yapışıyor"
+      },
+      "a": {
+        "en": "Hold Alt to draw without snapping, or change the angle and length steps in the Snap tab of the Road+ panel.",
+        "tr": "Yapışmadan çizmek için Alt'a basılı tut ya da Road+ panelinin Snap sekmesinden açı ve uzunluk adımlarını değiştir."
+      }
+    },
+    {
+      "mod": "transport",
+      "q": {
+        "en": "The Transport+ menu does not open",
+        "tr": "Transport+ menüsü açılmıyor"
+      },
+      "a": {
+        "en": "Startup and large-playset loading were hardened in 0.4 and 0.5. If it still fails to open, please send TransportPlus.Mod.log and UI.log with the Feedback tab so we can check.",
+        "tr": "Başlangıç ve büyük oyun seti yüklemesi 0.4 ve 0.5'te güçlendirildi. Hâlâ açılmıyorsa kontrol edebilmemiz için TransportPlus.Mod.log ve UI.log'u Geri bildirim sekmesinden gönder."
+      }
+    },
+    {
+      "mod": "transport",
+      "q": {
+        "en": "A line is missing from the map",
+        "tr": "Bir hat haritada görünmüyor"
+      },
+      "a": {
+        "en": "Bus lines are hidden by default: turn them on in the line list. The note under the list says how many lines were found and why any were left out.",
+        "tr": "Otobüs hatları baştan gizlidir: hat listesinden aç. Listenin altındaki not kaç hat bulunduğunu ve hangilerinin neden atlandığını yazar."
+      }
+    },
+    {
+      "mod": "transport",
+      "q": {
+        "en": "The city does not turn white in the Lines tab",
+        "tr": "Hatlar sekmesinde şehir beyazlamıyor"
+      },
+      "a": {
+        "en": "Another mod may change the info views. Turn off \"White city when showing routes\" in Options → Transport+; the routes are then drawn over the normal city.",
+        "tr": "Başka bir mod bilgi görünümlerini değiştiriyor olabilir. Seçenekler → Transport+'tan \"Rotaları gösterirken şehir beyaz olsun\" seçeneğini kapat; güzergahlar normal şehrin üstüne çizilir."
+      }
+    },
+    {
+      "mod": "terrain",
+      "q": {
+        "en": "How is the height of a flat surface chosen?",
+        "tr": "Düz yüzeyin yüksekliği nasıl belirleniyor?"
+      },
+      "a": {
+        "en": "The first point you click sets it. You can change it afterwards in the panel or with Page Up / Page Down (Shift ×10, Ctrl ×0.1).",
+        "tr": "İlk tıkladığın nokta belirler. Sonra panelden ya da Page Up / Page Down ile değiştirebilirsin (Shift ×10, Ctrl ×0.1)."
+      }
+    },
+    {
+      "mod": "terrain",
+      "q": {
+        "en": "Can I undo a change?",
+        "tr": "Bir değişikliği geri alabilir miyim?"
+      },
+      "a": {
+        "en": "Yes: Undo in the panel or Ctrl+Z, for every shape you applied in this session.",
+        "tr": "Evet: paneldeki Geri al ya da Ctrl+Z; bu oturumda uyguladığın her şekil için."
+      }
+    },
+    {
+      "mod": "demand",
+      "q": {
+        "en": "Can I use Demand+ with Infinite Demand?",
+        "tr": "Demand+'ı Infinite Demand ile kullanabilir miyim?"
+      },
+      "a": {
+        "en": "No. Use only one demand mod at a time; they write the same values.",
+        "tr": "Hayır. Aynı anda yalnızca bir talep modu kullan; ikisi aynı değerleri yazar."
+      }
+    },
+    {
+      "mod": "demand",
+      "q": {
+        "en": "Commercial buildings don't grow at ∞",
+        "tr": "Ticari binalar ∞'da yükselmiyor"
+      },
+      "a": {
+        "en": "Demand+ changes the total demand, not the demand for each product. Commercial zones can still wait for customers and goods. This is being looked at.",
+        "tr": "Demand+ toplam talebi değiştirir, ürün başına talebi değil. Ticari alanlar yine müşteri ve mal bekleyebilir. Üzerinde çalışılıyor."
+      }
+    },
+    {
+      "mod": "signs",
+      "q": {
+        "en": "I can't place a sign on a road",
+        "tr": "Levhayı yolun üstüne koyamıyorum"
+      },
+      "a": {
+        "en": "Turn on \"Place signs freely on roads\" in Options → Signs+. It only affects Signs+ signs and works with or without Anarchy.",
+        "tr": "Seçenekler → Signs+'tan \"Levhalar yollara serbestçe konsun\" seçeneğini aç. Yalnızca Signs+ levhalarını etkiler, Anarchy olsa da olmasa da çalışır."
+      }
+    },
+    {
+      "mod": "signs",
+      "q": {
+        "en": "The sign text is black or invisible",
+        "tr": "Levha yazısı siyah ya da görünmüyor"
+      },
+      "a": {
+        "en": "Set Shader to Unlit in Options → Signs+ → Testing. If the text is on the back of the panel, turn on \"Flip face to the other side\".",
+        "tr": "Seçenekler → Signs+ → Deneme'den Gölgelendirici'yi Işıksız yap. Yazı levhanın arkasında çıkıyorsa \"Yüzü diğer tarafa çevir\"i aç."
+      }
+    },
+    {
+      "mod": "signs",
+      "q": {
+        "en": "Where are the sign models?",
+        "tr": "Levha modelleri nerede?"
+      },
+      "a": {
+        "en": "In the Signs+ Asset Pack. It is installed with Signs+; the signs are in the Roads menu, in the Signs+ tab.",
+        "tr": "Signs+ Asset Pack'te. Signs+ ile birlikte kurulur; levhalar Yollar menüsünde, Signs+ sekmesindedir."
+      }
+    },
+    {
+      "mod": "signs",
+      "q": {
+        "en": "What does Signs+ US Sign Pack require?",
+        "tr": "Signs+ US Sign Pack için neler gerekli?"
+      },
+      "a": {
+        "en": "Signs+ US Sign Pack is a separate mod, and both Signs+ [ALPHA] and the base Signs+ Asset Pack are required for it to work.",
+        "tr": "Signs+ US Sign Pack ayrı bir moddur ve çalışması için hem Signs+ [ALPHA] hem de ana Signs+ Asset Pack zorunludur."
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "demand-infinite",
+      "level": "error",
+      "all": [
+        "DemandPlus"
+      ],
+      "any": [
+        "InfiniteDemand",
+        "*infinitedemand*"
+      ],
+      "mods": [
+        "demand"
+      ],
+      "title": {
+        "en": "Demand+ and Infinite Demand are both enabled",
+        "tr": "Demand+ ve Infinite Demand ikisi birden açık"
+      },
+      "text": {
+        "en": "Both write the same demand values, so the Demand+ sliders will not work reliably. Disable Infinite Demand in your playset.",
+        "tr": "İkisi de aynı talep değerlerini yazıyor, Demand+ kaydırıcıları düzgün çalışmaz. Infinite Demand'i oyun setinden kapat."
+      }
+    },
+    {
+      "id": "demand-other",
+      "level": "warning",
+      "all": [
+        "DemandPlus"
+      ],
+      "any": [
+        "*demand*"
+      ],
+      "exclude": [
+        "DemandPlus",
+        "InfiniteDemand",
+        "*infinitedemand*"
+      ],
+      "mods": [
+        "demand"
+      ],
+      "title": {
+        "en": "Another demand mod is enabled: {match}",
+        "tr": "Başka bir talep modu açık: {match}"
+      },
+      "text": {
+        "en": "Use only one mod that changes demand at a time.",
+        "tr": "Talebi değiştiren tek bir mod kullan."
+      }
+    },
+    {
+      "id": "theme-visual",
+      "level": "warning",
+      "all": [
+        "ThemePlus"
+      ],
+      "any": [
+        "*lumina*",
+        "*time2work*",
+        "*weather*"
+      ],
+      "exclude": [
+        "ThemePlus"
+      ],
+      "mods": [
+        "theme"
+      ],
+      "title": {
+        "en": "Another visual/lighting mod is enabled: {match}",
+        "tr": "Başka bir görsel/aydınlatma modu açık: {match}"
+      },
+      "text": {
+        "en": "It may compete with Better Theme Addon's HDRP color volume, sun glow or water settings.",
+        "tr": "Better Theme Addon'ın HDRP renk ayarı, güneş ya da su ayarlarıyla çakışabilir."
+      }
+    },
+    {
+      "id": "transport-btv",
+      "level": "info",
+      "all": [
+        "TransportPlus"
+      ],
+      "any": [
+        "*bettertransit*"
+      ],
+      "mods": [
+        "transport"
+      ],
+      "title": {
+        "en": "Better Transit View is also enabled ({match})",
+        "tr": "Better Transit View de açık ({match})"
+      },
+      "text": {
+        "en": "Both mods modify transit infoviews. If the white city background looks off in Transport+, turn off \"White city when showing routes\" in Options → Transport+.",
+        "tr": "İki mod da toplu taşıma bilgi görünümlerini değiştirir. Transport+'ta beyaz şehir görünümü bozulursa Seçenekler → Transport+'tan \"Rotaları gösterirken şehir beyaz olsun\" ayarını kapat."
+      }
+    },
+    {
+      "id": "prospectus-visual",
+      "level": "warning",
+      "all": [
+        "Prospectus"
+      ],
+      "any": [
+        "*lumina*",
+        "*on1portrait*"
+      ],
+      "exclude": [
+        "Prospectus"
+      ],
+      "mods": [
+        "prospectus"
+      ],
+      "title": {
+        "en": "Another photo/LUT mod is enabled: {match}",
+        "tr": "Başka bir foto/LUT modu açık: {match}"
+      },
+      "text": {
+        "en": "It may fight with Prospectus over tone mapping and color grading. Use one of them.",
+        "tr": "Ton eşleme ve renk ayarında Prospectus ile çakışabilir. Birini kullan."
+      }
+    }
+  ]
+}
