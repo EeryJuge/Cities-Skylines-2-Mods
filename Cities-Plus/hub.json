@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-12",
+  "updated": "2026-12-24",
   "links": {
     "discord": "https://discord.gg/X7U5CkqRu6",
     "github": "https://github.com/EeryJuge/Cities-Skylines-2-Mods",
@@ -80,8 +80,8 @@
         "tr": "Metro haritası ve hat yönetimi"
       },
       "description": {
-        "en": "A real metro-style map of your network (schematic or geographic), routes drawn on the city, departure control, transfer discount, bus LED destination signs, and one panel for every line, taxi and intercity bus.",
-        "tr": "Ağının gerçek bir haritası (şematik veya coğrafi), şehrin üstünde çizilen güzergahlar, kalkış kontrolü, aktarma indirimi, otobüs LED tabelaları ve her hat, taksi ve şehirlerarası otobüs için tek panel."
+        "en": "A real metro-style map of your network (schematic or geographic), routes drawn on the city, departure control, transfer discount, bus LED destination signs, cable car and funicular lines, and one panel for every line, taxi and intercity bus.",
+        "tr": "Ağının gerçek bir haritası (şematik veya coğrafi), şehrin üstünde çizilen güzergahlar, kalkış kontrolü, aktarma indirimi, otobüs LED tabelaları, teleferik ve füniküler hatları ve her hat, taksi ve şehirlerarası otobüs için tek panel."
       },
       "assemblies": [
         "TransportPlus"
@@ -97,7 +97,7 @@
       "log": "TransportPlus.Mod.log",
       "uiTag": "[Transport+]",
       "status": "released",
-      "latest": "0.5",
+      "latest": "0.5.1",
       "tags": [
         "Code Mod",
         "Transportation",
@@ -266,8 +266,8 @@
         "tr": "Film tonlu renkler ve .cube LUT'larla foto gerçekçi görünüm"
       },
       "description": {
-        "en": "A photo-realistic look mod with its own Lumina-style panel: presets, your own .cube LUTs, filmic tone curve, white balance, sky, sun, time of day, shadows, haze and lens effects. Open it here or with Alt+P.",
-        "tr": "Kendi Lumina tarzı paneli olan foto gerçekçi görünüm modu: hazır ayarlar, kendi .cube LUT dosyaların, film ton eğrisi, beyaz dengesi, gökyüzü, güneş, günün saati, gölgeler, pus ve lens efektleri. Buradan ya da Alt+P ile açılır."
+        "en": "A photo-realistic look mod with its own panel: presets, your own .cube LUTs, tone curve, sky, sun, time of day, shadows, camera and night settings. Looks can change by themselves with the time of day and weather, a slider compares them with vanilla, and a one-line code shares them. Open it here or with Alt+P.",
+        "tr": "Kendi paneli olan foto gerçekçi görünüm modu: hazır ayarlar, kendi .cube LUT dosyaların, ton eğrisi, gökyüzü, güneş, günün saati, gölgeler, kamera ve gece ayarları. Görünüm günün saatine ve havaya göre kendiliğinden değişebilir, sürgüyle vanilla ile karşılaştırılır, tek satırlık kodla paylaşılır. Buradan ya da Alt+P ile açılır."
       },
       "assemblies": [
         "Prospectus"
@@ -283,7 +283,7 @@
       "log": "Prospectus.Mod.log",
       "uiTag": "",
       "status": "released",
-      "latest": "0.1.0",
+      "latest": "0.3.0",
       "tags": [
         "Code Mod",
         "Visual"
@@ -424,6 +424,34 @@
     }
   ],
   "news": [
+    {
+      "date": "2026-12-20",
+      "mod": "prospectus",
+      "tag": "update",
+      "title": {
+        "en": "Prospectus 0.3: automatic looks, compare slider and share codes",
+        "tr": "Prospectus 0.3: otomatik görünümler, karşılaştırma sürgüsü ve paylaşım kodları"
+      },
+      "body": {
+        "en": "Pick a look for day, golden hour, night and rain, and Prospectus blends between them. Compare vanilla and Prospectus side by side, share your look as a one-line code, and try the new camera (depth of field, tilt-shift, lens dirt) and night settings (lamp glow, moonlight, stars). Also new: Low, Medium and Ultra performance profiles, and the Sunny Coast and Miniature looks.",
+        "tr": "Gündüz, altın saat, gece ve yağmur için birer görünüm seç, Prospectus aralarında yumuşakça geçiş yapsın. Vanilla ile Prospectus'u yan yana karşılaştır, görünümünü tek satırlık kodla paylaş, yeni kamera (alan derinliği, tilt-shift, lens kiri) ve gece ayarlarını (lamba parlaması, ay ışığı, yıldızlar) dene. Ayrıca Düşük, Orta ve Ultra performans profilleri ile Sunny Coast ve Minyatür görünümleri geldi."
+      },
+      "link": "https://mods.paradoxplaza.com/mods/171846/Windows"
+    },
+    {
+      "date": "2026-12-20",
+      "mod": "transport",
+      "tag": "update",
+      "title": {
+        "en": "Transport+ 0.5.1: funicular lines",
+        "tr": "Transport+ 0.5.1: füniküler hatları"
+      },
+      "body": {
+        "en": "Lines of the Funicular / Incline Railway mod now show as their own Funicular type, with F1, F2… badges and a split rail look on the map. Ferry badges are now V1, V2… so the two do not mix. Without that mod, only the ferry badges change.",
+        "tr": "Funicular / Incline Railway modunun hatları artık kendi Füniküler türüyle, F1, F2… rozetleri ve haritada ortası çizgili ray görünümüyle çıkıyor. Karışmasın diye vapur rozetleri V1, V2… oldu. O mod yoksa yalnızca vapur rozetleri değişir."
+      },
+      "link": "https://mods.paradoxplaza.com/mods/166323/Windows"
+    },
     {
       "date": "2026-12-12",
       "mod": "prospectus",
